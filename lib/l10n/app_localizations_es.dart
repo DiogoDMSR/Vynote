@@ -175,6 +175,9 @@ class LEs extends L {
   String get newNotebookHint => 'Ej: Análisis II';
 
   @override
+  String get newNotebookDefaultName => 'Cuaderno sin título';
+
+  @override
   String get newNotebookTitle => 'Nuevo cuaderno';
 
   @override

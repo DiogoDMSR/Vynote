@@ -429,6 +429,12 @@ abstract class L {
   /// **'Ej: Análisis II'**
   String get newNotebookHint;
 
+  /// Nombre que recibe un cuaderno nuevo si se crea sin escribir ninguno (si ya existe, se le suma un número).
+  ///
+  /// In es, this message translates to:
+  /// **'Cuaderno sin título'**
+  String get newNotebookDefaultName;
+
   /// Title of the new notebook dialog
   ///
   /// In es, this message translates to:

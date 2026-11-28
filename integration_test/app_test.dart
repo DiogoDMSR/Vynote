@@ -212,6 +212,18 @@ void main() {
     expect((await s.loadNotebook(nb)).strokes.length, 1, reason: 'el trazo quedó guardado en disco');
   });
 
+  testWidgets('biblioteca: crear cuaderno sin nombre entra igual con "Cuaderno sin título" (y numera el siguiente)', (t) async {
+    await start(t);
+    for (final (field, expected) in [('', 'Cuaderno sin título'), ('   ', 'Cuaderno sin título 2')]) {
+      await createNotebook(t, field);
+      expect(find.byType(PageEditor), findsOneWidget, reason: 'entró al cuaderno');
+      expect((t.widget(find.byKey(const Key('nbTitle'))) as Text).data, expected);
+      await t.tap(find.byKey(const Key('back')));
+      await settle(t, 1200);
+      expect(find.byKey(Key('nb-$expected')), findsOneWidget);
+    }
+  });
+
   testWidgets('modo lectura: el lápiz no dibuja', (t) async {
     await start(t);
     await createNotebook(t, 'Lectura');

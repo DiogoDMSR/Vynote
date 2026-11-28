@@ -55,6 +55,10 @@
   "shortcutsTyping": "Digitando",
   "shortcutsSheet": "Na página",
   "newNotebookHint": "Ex.: Análise II",
+  "newNotebookDefaultName": "Caderno sem título",
+  "@newNotebookDefaultName": {
+    "description": "Nombre que recibe un cuaderno nuevo si se crea sin escribir ninguno (si ya existe, se le suma un número)."
+  },
   "newNotebookTitle": "Novo caderno",
   "newNotebookSheets": "Páginas",
   "newNotebookCanvas": "Tela infinita",

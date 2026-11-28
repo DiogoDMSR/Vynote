@@ -175,6 +175,9 @@ class LPt extends L {
   String get newNotebookHint => 'Ex.: Análise II';
 
   @override
+  String get newNotebookDefaultName => 'Caderno sem título';
+
+  @override
   String get newNotebookTitle => 'Novo caderno';
 
   @override
