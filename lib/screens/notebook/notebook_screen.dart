@@ -618,13 +618,16 @@ class NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObser
         barrierDismissible: false,
         builder: (ctx) => AlertDialog(
           title: Text(ctx.l10n.notebookImportingPdf),
-          content: ValueListenableBuilder(
-            valueListenable: progress,
-            builder: (_, n, _) => Column(mainAxisSize: MainAxisSize.min, children: [
-              const LinearProgressIndicator(),
-              const SizedBox(height: 12),
-              Text(n == 0 ? ctx.l10n.notebookPickFile : ctx.l10n.sheetLabel(n)),
-            ]),
+          content: SizedBox(
+            width: 320, // ancho fijo: el texto cambia de "Elegí el archivo" a "Hoja n" sin mover el diálogo
+            child: ValueListenableBuilder(
+              valueListenable: progress,
+              builder: (_, n, _) => Column(mainAxisSize: MainAxisSize.min, children: [
+                const LinearProgressIndicator(),
+                const SizedBox(height: 12),
+                Text(n == 0 ? ctx.l10n.notebookPickFile : ctx.l10n.sheetLabel(n), maxLines: 1),
+              ]),
+            ),
           ),
         ),
       ));

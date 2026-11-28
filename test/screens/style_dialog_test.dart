@@ -83,7 +83,10 @@ void main() {
         expect(find.byKey(const Key('spacing-10')), findsNothing);
         await t.tap(find.text('Liso'));
         await t.pumpAndSettle();
-        expect(find.textContaining(' mm'), findsNothing, reason: 'liso no tiene espaciado');
+        for (final k in ['5', '7', '8', '10']) {
+          expect(find.byKey(Key('spacing-$k')), findsNothing, reason: 'liso no tiene espaciado');
+        }
+        expect(find.textContaining(' mm').hitTestable(), findsNothing, reason: 'el lugar del espaciado queda en blanco');
         expect(find.byKey(const Key('stylePreview')), findsOneWidget);
         await t.tap(find.byKey(const Key('styleOk')));
         await t.pumpAndSettle();

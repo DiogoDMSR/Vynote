@@ -56,6 +56,7 @@ Future<StyleChoice?> showStyleDialog(BuildContext context, NotebookDoc doc,
       Widget bgChip(String v, IconData i, String Function(L) label) => ChoiceChip(
             key: Key('bg-$v'),
             avatar: Icon(i, size: 18, weight: 300),
+            showCheckmark: false, // la marca ensancharía el chip y reacomodaría el diálogo
             label: Text(label(ctx.l10n)),
             selected: bg == v,
             onSelected: (_) => set(() {
@@ -113,7 +114,7 @@ Future<StyleChoice?> showStyleDialog(BuildContext context, NotebookDoc doc,
         const SizedBox(height: 8),
         Wrap(spacing: 8, children: [
           for (final (v, label) in kPaperSizes)
-            ChoiceChip(key: Key('size-$v'), label: Text(label), selected: size == v, onSelected: (_) => set(() => size = v)),
+            ChoiceChip(key: Key('size-$v'), label: Text(label), showCheckmark: false, selected: size == v, onSelected: (_) => set(() => size = v)),
         ]),
         const SizedBox(height: 18),
         Text(ctx.l10n.styleBackground, style: title),
@@ -149,20 +150,38 @@ Future<StyleChoice?> showStyleDialog(BuildContext context, NotebookDoc doc,
         Text(ctx.l10n.menuMorePaperColor, style: title),
         const SizedBox(height: 8),
         Wrap(spacing: 10, children: [for (final (c, label) in papers) paperOpt(c, label)]),
-        if (options.isNotEmpty) ...[
-          const SizedBox(height: 18),
-          Text(bg == 'lined' ? ctx.l10n.styleSpacingLined : ctx.l10n.styleSpacingGrid, style: title),
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, children: [
-            for (final o in options)
-              ChoiceChip(
-                key: Key('spacing-${fmtMm(o)}'),
-                label: Text('${fmtMm(o)} mm'),
-                selected: spacing == o,
-                onSelected: (_) => set(() => spacing = o),
+        // el espaciado siempre ocupa su lugar (los fondos sin opciones lo dejan en blanco): el diálogo no se mueve
+        const SizedBox(height: 18),
+        Visibility(
+          visible: options.isNotEmpty,
+          maintainSize: true,
+          maintainAnimation: true,
+          maintainState: true,
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(bg == 'lined' || bg == 'cornell' || bg == 'todo' ? ctx.l10n.styleSpacingLined : ctx.l10n.styleSpacingGrid, style: title),
+            const SizedBox(height: 8),
+            // debajo va el juego más largo, sin verse, para que el alto no dependa de cuántas opciones tiene el fondo
+            Stack(children: [
+              Visibility(
+                visible: false,
+                maintainSize: true,
+                maintainAnimation: true,
+                maintainState: true,
+                child: Wrap(spacing: 8, children: [for (final o in kLinedSpacings) ChoiceChip(label: Text('${fmtMm(o)} mm'), selected: false, showCheckmark: false, onSelected: (_) {})]),
               ),
+              Wrap(spacing: 8, children: [
+                for (final o in options)
+                  ChoiceChip(
+                    key: Key('spacing-${fmtMm(o)}'),
+                    label: Text('${fmtMm(o)} mm'),
+                    showCheckmark: false,
+                    selected: spacing == o,
+                    onSelected: (_) => set(() => spacing = o),
+                  ),
+              ]),
+            ]),
           ]),
-        ],
+        ),
         if (!forNew) ...[
           const SizedBox(height: 18),
           Text(ctx.l10n.styleApplyTo, style: title),
@@ -170,11 +189,13 @@ Future<StyleChoice?> showStyleDialog(BuildContext context, NotebookDoc doc,
           Wrap(spacing: 8, children: [
             ChoiceChip(
                 key: const Key('applySheet'),
+                showCheckmark: false,
                 label: Text(ctx.l10n.styleThisSheet),
                 selected: !all,
                 onSelected: (_) => set(() => all = false)),
             ChoiceChip(
                 key: const Key('applyAll'),
+                showCheckmark: false,
                 label: Text(ctx.l10n.styleWholeNotebook),
                 selected: all,
                 onSelected: (_) => set(() => all = true)),

@@ -32,6 +32,7 @@ import 'package:apuntes/rendering/ink_layers.dart';
 import 'package:apuntes/rendering/sheet_image_cache.dart';
 import 'package:apuntes/rendering/text_layout.dart';
 import 'package:apuntes/sync/fake_backend.dart';
+import 'package:apuntes/widgets/backgrounds.dart';
 import 'package:apuntes/sync/fake_remote_store.dart';
 import 'package:apuntes/sync/sync_engine.dart';
 import 'package:archive/archive.dart';
@@ -894,6 +895,146 @@ void main() {
 
     await t.tap(find.text('Cancelar'));
     await settle(t, 600);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('diálogos: no cambian de tamaño al cambiar opciones', (t) async {
+    await start(t);
+    final dpr = t.view.devicePixelRatio;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    // tablet en horizontal (1333 x 752 lógicos) con la letra del sistema al 110 %
+    t.view.physicalSize = const Size(1333.4, 752) * dpr;
+    t.platformDispatcher.textScaleFactorTestValue = 1.1;
+    await settle(t);
+
+    // el AlertDialog ocupa toda la pantalla: lo que mide el diálogo es su Material
+    final dlg = find.descendant(of: find.byType(AlertDialog), matching: find.byType(Material)).first;
+
+    /// Hace cada paso y exige que [box] mida exactamente lo mismo que al principio.
+    Future<void> fixed(String what, Finder box, List<(String, Future<void> Function())> steps) async {
+      expect(box, findsWidgets, reason: what);
+      final r0 = t.getRect(box.last);
+      for (final (name, step) in steps) {
+        await step();
+        await settle(t, 200);
+        expect(t.takeException(), isNull, reason: '$what: $name');
+        expect(box, findsWidgets, reason: '$what: $name');
+        expect(t.getRect(box.last), r0, reason: '$what: cambió de tamaño al hacer "$name"');
+      }
+    }
+
+    // ---- crear cuaderno: Hojas <-> Lienzo infinito ----
+    await t.tap(find.byKey(const Key('new')));
+    await settle(t);
+    await t.tap(find.byKey(const Key('newNotebook')));
+    await settle(t);
+    await fixed('crear cuaderno', dlg, [
+      for (final k in ['nbKindCanvas', 'nbKindSheets', 'nbKindCanvas', 'nbKindSheets'])
+        (k, () => t.tap(find.byKey(Key(k)))),
+    ]);
+    await t.tap(find.text('Cancelar'));
+    await settle(t, 600);
+    await createNotebook(t, 'Fijos');
+
+    // ---- estilo de hoja: fondos, plantillas, tamaños, espaciado y papel; en horizontal y en vertical ----
+    Future<void> styleDialog(String orient) async {
+      await openMore(t, 'Estilo de hoja');
+      final bgs = [for (final (v, _, _) in backgrounds) v, for (final (v, _, _) in templates) v];
+      await fixed('estilo de hoja ($orient)', dlg, [
+        for (final v in ['lined', 'polar', 'grid', 'blank', 'dots', 'cornell', 'staff', 'todo', 'mm', 'lined'])
+          ('fondo $v', () => tapV(t, find.byKey(Key('bg-$v')))),
+        for (final v in bgs) ('fondo $v', () => tapV(t, find.byKey(Key('bg-$v')))),
+        for (final sz in ['a5', 'a3', 'a4']) ('tamaño $sz', () => tapV(t, find.byKey(Key('size-$sz')))),
+        ('fondo grid', () => tapV(t, find.byKey(const Key('bg-grid')))),
+        ('espaciado 7', () => tapV(t, find.byKey(const Key('spacing-7')))),
+        ('espaciado 5', () => tapV(t, find.byKey(const Key('spacing-5')))),
+        ('fondo lined', () => tapV(t, find.byKey(const Key('bg-lined')))),
+        ('espaciado 10', () => tapV(t, find.byKey(const Key('spacing-10')))),
+        for (final c in ['Crema', 'Celeste', 'Blanco']) ('papel $c', () => tapV(t, find.byTooltip(c))),
+        ('esta hoja', () => tapV(t, find.byKey(const Key('applySheet')))),
+        ('todo el cuaderno', () => tapV(t, find.byKey(const Key('applyAll')))),
+        ('fondo polar', () => tapV(t, find.byKey(const Key('bg-polar')))),
+        ('tamaño a5', () => tapV(t, find.byKey(const Key('size-a5')))),
+      ]);
+      await tapV(t, find.text('Cancelar'));
+      await settle(t, 600);
+    }
+
+    // ---- paneles de las herramientas ----
+    Future<void> panels(String orient) async {
+      final ts = editor(t).ts;
+      final panel = find.byWidgetPredicate((w) => w is Material && w.elevation == 12);
+      Future<void> open(String tip, Tool tool) async {
+        if (ts.tool != tool) {
+          await t.tap(find.byTooltip('$tip · tocá de nuevo para opciones'));
+          await settle(t);
+        }
+        await t.tap(find.byTooltip('$tip · tocá de nuevo para opciones'));
+        await settle(t);
+      }
+
+      Future<void> close() async {
+        await t.tapAt(const Offset(4, 600));
+        await settle(t);
+      }
+
+      await open('Lápiz', Tool.pen);
+      await fixed('panel del lápiz ($orient)', panel, [
+        for (final (id, _) in tips) ('punta $id', () => tapV(t, find.byKey(Key('tip-$id')))),
+        ('figuras inteligentes', () => tapV(t, find.byKey(const Key('shapeSnapSwitch')))),
+        ('figuras inteligentes', () => tapV(t, find.byKey(const Key('shapeSnapSwitch')))),
+        ('favorito', () => tapV(t, find.byKey(const ValueKey('panelFav-0')))),
+      ]);
+      await close();
+
+      await open('Resaltador', Tool.hl);
+      await fixed('panel del resaltador ($orient)', panel, [
+        ('figuras inteligentes', () => tapV(t, find.byKey(const Key('shapeSnapSwitch')))),
+        ('figuras inteligentes', () => tapV(t, find.byKey(const Key('shapeSnapSwitch')))),
+        ('favorito', () => tapV(t, find.byKey(const ValueKey('panelFav-0')))),
+      ]);
+      await close();
+
+      await open('Decorador', Tool.paint);
+      await fixed('panel del decorador ($orient)', panel, [
+        for (final (id, _) in paintStyles) ('trazo $id', () => tapV(t, find.byKey(Key('paintSt-$id')))),
+        for (final (id, _) in paintShapes) ('forma $id', () => tapV(t, find.byKey(Key('paintShape-$id')))),
+        ('brillo', () => tapV(t, find.byKey(const Key('paintGlitterSwitch')))),
+        ('formas', () => tapV(t, find.byKey(const Key('paintShapesSwitch')))),
+        ('fondo', () => tapV(t, find.byKey(const Key('paintBgSwitch')))),
+        ('formas', () => tapV(t, find.byKey(const Key('paintShapesSwitch')))),
+        ('brillo', () => tapV(t, find.byKey(const Key('paintGlitterSwitch')))),
+        ('fondo', () => tapV(t, find.byKey(const Key('paintBgSwitch')))),
+        ('formas', () => tapV(t, find.byKey(const Key('paintShapesSwitch')))),
+        ('formas', () => tapV(t, find.byKey(const Key('paintShapesSwitch')))),
+      ]);
+      await close();
+
+      await t.tap(find.byKey(const ValueKey('tool-shape')));
+      await settle(t);
+      await t.tap(find.byKey(const ValueKey('tool-shape')));
+      await settle(t);
+      await fixed('panel de formas ($orient)', panel, [
+        for (final (id, _) in shapeKinds) ('forma $id', () => tapV(t, find.byKey(Key('shapeKind-$id')))),
+        ('forma rect', () => tapV(t, find.byKey(const Key('shapeKind-rect')))),
+        ('relleno', () => tapV(t, find.byKey(const Key('shapeFillSwitch')))),
+        ('forma line', () => tapV(t, find.byKey(const Key('shapeKind-line')))),
+        ('relleno', () => tapV(t, find.byKey(const Key('shapeFillSwitch')))),
+        ('cuadrícula', () => tapV(t, find.byKey(const Key('shapeGridSwitch')))),
+        ('cuadrícula', () => tapV(t, find.byKey(const Key('shapeGridSwitch')))),
+      ]);
+      await close();
+      ts.tool = Tool.pen;
+      await settle(t);
+    }
+
+    await styleDialog('horizontal');
+    await panels('horizontal');
+    t.view.physicalSize = const Size(752, 1333.4) * dpr;
+    await settle(t);
+    await styleDialog('vertical');
+    await panels('vertical');
     expect(t.takeException(), isNull);
   });
 

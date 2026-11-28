@@ -58,7 +58,8 @@ Future<({String name, bool canvas})?> askNewNotebook(BuildContext context, {Stri
               borderRadius: BorderRadius.circular(14),
               onTap: () => set(() => canvas = value),
               child: Container(
-                padding: const EdgeInsets.all(12),
+                // el borde elegido es más grueso: el relleno lo compensa y la tarjeta no cambia de tamaño
+                padding: EdgeInsets.all(canvas == value ? 12 : 13.5),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: canvas == value ? cs.primary : cs.outlineVariant, width: canvas == value ? 2.5 : 1),
@@ -87,12 +88,14 @@ Future<({String name, bool canvas})?> askNewNotebook(BuildContext context, {Stri
               onSubmitted: (v) => Navigator.pop(ctx, (name: v, canvas: canvas)),
             ),
             const SizedBox(height: 16),
-            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            // las dos tarjetas miden lo mismo (la del lienzo, que lleva el texto de ayuda)
+            IntrinsicHeight(
+                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               kind(const Key('nbKindSheets'), Symbols.description, ctx.l10n.newNotebookSheets, '', false),
               const SizedBox(width: 10),
               kind(const Key('nbKindCanvas'), Symbols.gesture, ctx.l10n.newNotebookCanvas,
                   ctx.l10n.newNotebookCanvasHint, true),
-            ]),
+            ])),
           ]),
         ),
         actions: [

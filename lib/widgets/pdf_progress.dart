@@ -35,13 +35,16 @@ Future<Uint8List?> buildPdfWithProgress(BuildContext context, Storage store, Not
     barrierDismissible: false,
     builder: (ctx) => AlertDialog(
       title: Text(ctx.l10n.exportPdfGenerating),
-      content: ValueListenableBuilder(
-        valueListenable: progress,
-        builder: (ctx, v, _) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          LinearProgressIndicator(value: v.$2 == 0 ? null : v.$1 / v.$2, borderRadius: BorderRadius.circular(4)),
-          const SizedBox(height: 12),
-          Text(ctx.l10n.exportSheetProgress(v.$1, v.$2), style: TextStyle(color: Theme.of(ctx).colorScheme.onSurfaceVariant)),
-        ]),
+      content: SizedBox(
+        width: 320, // ancho fijo: al subir el contador no cambia el diálogo
+        child: ValueListenableBuilder(
+          valueListenable: progress,
+          builder: (ctx, v, _) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            LinearProgressIndicator(value: v.$2 == 0 ? null : v.$1 / v.$2, borderRadius: BorderRadius.circular(4)),
+            const SizedBox(height: 12),
+            Text(ctx.l10n.exportSheetProgress(v.$1, v.$2), maxLines: 1, style: TextStyle(color: Theme.of(ctx).colorScheme.onSurfaceVariant)),
+          ]),
+        ),
       ),
     ),
   ));
@@ -71,13 +74,16 @@ Future<void> exportPngFlow(BuildContext context, Storage store, NotebookDoc doc,
     barrierDismissible: false,
     builder: (ctx) => AlertDialog(
       title: Text(ctx.l10n.exportImagesGenerating),
-      content: ValueListenableBuilder(
-        valueListenable: progress,
-        builder: (ctx, v, _) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          LinearProgressIndicator(value: v.$2 == 0 ? null : v.$1 / v.$2, borderRadius: BorderRadius.circular(4)),
-          const SizedBox(height: 12),
-          Text(ctx.l10n.exportSheetProgress(v.$1, v.$2), style: TextStyle(color: Theme.of(ctx).colorScheme.onSurfaceVariant)),
-        ]),
+      content: SizedBox(
+        width: 320, // ancho fijo: al subir el contador no cambia el diálogo
+        child: ValueListenableBuilder(
+          valueListenable: progress,
+          builder: (ctx, v, _) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            LinearProgressIndicator(value: v.$2 == 0 ? null : v.$1 / v.$2, borderRadius: BorderRadius.circular(4)),
+            const SizedBox(height: 12),
+            Text(ctx.l10n.exportSheetProgress(v.$1, v.$2), maxLines: 1, style: TextStyle(color: Theme.of(ctx).colorScheme.onSurfaceVariant)),
+          ]),
+        ),
       ),
       actions: [TextButton(key: const Key('cancelPng'), onPressed: () => cancel = true, child: Text(ctx.l10n.commonCancel))],
     ),
@@ -111,17 +117,20 @@ Future<void> exportFolderFlow(BuildContext context, Storage store, NotesIndex id
     barrierDismissible: false,
     builder: (ctx) => AlertDialog(
       title: Text(ctx.l10n.exportFolderTitle),
-      content: ValueListenableBuilder(
-        valueListenable: progress,
-        builder: (ctx, v, _) {
-          final style = TextStyle(color: Theme.of(ctx).colorScheme.onSurfaceVariant);
-          return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            LinearProgressIndicator(value: v.$2 == 0 ? null : v.$1 / v.$2, borderRadius: BorderRadius.circular(4)),
-            const SizedBox(height: 12),
-            Text(ctx.l10n.exportFolderProgress(v.$1 < v.$2 ? v.$1 + 1 : v.$2, v.$2), style: style),
-            if (v.$3.isNotEmpty) Text(v.$3, style: style.copyWith(fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
-          ]);
-        },
+      content: SizedBox(
+        width: 320, // ancho fijo y renglón del nombre siempre reservado: el diálogo no cambia con el avance
+        child: ValueListenableBuilder(
+          valueListenable: progress,
+          builder: (ctx, v, _) {
+            final style = TextStyle(color: Theme.of(ctx).colorScheme.onSurfaceVariant);
+            return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              LinearProgressIndicator(value: v.$2 == 0 ? null : v.$1 / v.$2, borderRadius: BorderRadius.circular(4)),
+              const SizedBox(height: 12),
+              Text(ctx.l10n.exportFolderProgress(v.$1 < v.$2 ? v.$1 + 1 : v.$2, v.$2), maxLines: 1, style: style),
+              Text(v.$3.isEmpty ? ' ' : v.$3, style: style.copyWith(fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
+            ]);
+          },
+        ),
       ),
       actions: [TextButton(key: const Key('cancelFolderExport'), onPressed: () => cancel = true, child: Text(ctx.l10n.commonCancel))],
     ),
