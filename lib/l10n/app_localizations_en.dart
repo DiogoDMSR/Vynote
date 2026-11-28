@@ -970,7 +970,7 @@ class LEn extends L {
   String get menuExportFormatPdf => 'PDF';
 
   @override
-  String get menuExportFormatPng => 'Images (PNG)';
+  String get menuExportFormatPng => 'Images';
 
   @override
   String get menuExportFormatVynote => 'Vynote';
@@ -988,7 +988,7 @@ class LEn extends L {
   String get menuExportAllPng => 'All pages, in a .zip';
 
   @override
-  String get menuExportVynoteTitle => 'Vynote notebook (.vynote)';
+  String get menuExportVynoteTitle => 'Vynote notebook';
 
   @override
   String get menuExportVynoteHint =>
@@ -998,7 +998,7 @@ class LEn extends L {
   String get menuExportSheetPdf => 'PDF of this page';
 
   @override
-  String get menuExportSheetPng => 'Image of this page (PNG)';
+  String get menuExportSheetPng => 'Image of this page';
 
   @override
   String get sectionNew => 'New section';
@@ -1958,13 +1958,13 @@ class LEn extends L {
   String get indexMindMap => 'Export as mind map';
 
   @override
-  String get mindMapTitle => 'Index mind map';
+  String get mindMapTitle => 'Index map';
 
   @override
-  String get mindMapPng => 'Image (PNG)';
+  String get mindMapPng => 'Save image';
 
   @override
-  String get mindMapFreemind => 'Editable map (.mm)';
+  String get mindMapFreemind => 'Save editable map';
 
   @override
   String get mindMapSaved => 'Map saved';
