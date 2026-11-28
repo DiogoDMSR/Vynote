@@ -175,6 +175,9 @@ class LEn extends L {
   String get newNotebookHint => 'E.g.: Analysis II';
 
   @override
+  String get newNotebookDefaultName => 'Untitled notebook';
+
+  @override
   String get newNotebookTitle => 'New notebook';
 
   @override

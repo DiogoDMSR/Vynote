@@ -437,8 +437,10 @@ class _LibraryState extends State<Library> with WidgetsBindingObserver {
 
   Future<void> _createNotebook() async {
     final pick = await askNewNotebook(context);
-    final name = pick?.name.trim();
-    if (pick == null || name == null || name.isEmpty) return;
+    if (pick == null || !mounted) return;
+    // sin nombre se crea igual, con uno por defecto que no repita otro ("Cuaderno sin título 2"...)
+    var name = pick.name.trim();
+    if (name.isEmpty) name = uniqueName(context.l10n.newNotebookDefaultName, {for (final n in index!.notebooks) n.name});
     final nb = Notebook.create(name, canvas: pick.canvas)
       ..folder = current
       ..touch();

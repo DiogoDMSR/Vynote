@@ -32,3 +32,11 @@ double round1(double v) => (v * 10).round() / 10;
 
 /// Redondeo a dos decimales (presión, opacidad).
 double round2(double v) => (v * 100).round() / 100;
+
+/// [base] si no está entre [taken]; si no, "[base] 2", "[base] 3"... el primero libre.
+String uniqueName(String base, Set<String> taken) {
+  if (!taken.contains(base)) return base;
+  for (var n = 2;; n++) {
+    if (!taken.contains('$base $n')) return '$base $n';
+  }
+}
