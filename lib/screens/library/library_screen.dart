@@ -371,17 +371,20 @@ class _LibraryState extends State<Library> with WidgetsBindingObserver {
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
         title: Text(ctx.l10n.libraryImportingFolder),
-        content: ValueListenableBuilder(
-          valueListenable: progress,
-          builder: (ctx, v, _) {
-            final style = TextStyle(color: Theme.of(ctx).colorScheme.onSurfaceVariant);
-            return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              LinearProgressIndicator(value: v.$2 == 0 ? null : v.$1 / v.$2, borderRadius: BorderRadius.circular(4)),
-              const SizedBox(height: 12),
-              Text(ctx.l10n.exportFolderProgress(v.$1 < v.$2 ? v.$1 + 1 : v.$2, v.$2), style: style),
-              if (v.$3.isNotEmpty) Text(v.$3, style: style.copyWith(fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
-            ]);
-          },
+        content: SizedBox(
+          width: 320, // ancho fijo y renglón del nombre siempre reservado: el diálogo no cambia con el avance
+          child: ValueListenableBuilder(
+            valueListenable: progress,
+            builder: (ctx, v, _) {
+              final style = TextStyle(color: Theme.of(ctx).colorScheme.onSurfaceVariant);
+              return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                LinearProgressIndicator(value: v.$2 == 0 ? null : v.$1 / v.$2, borderRadius: BorderRadius.circular(4)),
+                const SizedBox(height: 12),
+                Text(ctx.l10n.exportFolderProgress(v.$1 < v.$2 ? v.$1 + 1 : v.$2, v.$2), maxLines: 1, style: style),
+                Text(v.$3.isEmpty ? ' ' : v.$3, style: style.copyWith(fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
+              ]);
+            },
+          ),
         ),
         actions: [TextButton(key: const Key('cancelFolderImport'), onPressed: () => cancel = true, child: Text(ctx.l10n.commonCancel))],
       ),

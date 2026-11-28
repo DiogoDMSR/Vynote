@@ -1,4 +1,6 @@
 // ignore_for_file: deprecated_member_use
+import 'dart:math' show max;
+
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import '../l10n/l10n.dart';
@@ -92,21 +94,23 @@ class _HeadingDialogState extends State<_HeadingDialog> {
               onSubmitted: (_) => _ok(),
             ),
           ),
-          if (_waiting)
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Row(children: [
-                const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                      widget.downloading
-                          ? context.l10n.headingDownloading
-                          : context.l10n.headingReading,
-                      style: help),
-                ),
-              ]),
-            ),
+          // el aviso de "leyendo" tiene su alto reservado: al llegar la lectura el diálogo no se achica
+          SizedBox(
+            height: 10 + max(14.0, MediaQuery.textScalerOf(context).scale(13 * 1.4 * 2)),
+            child: !_waiting
+                ? null
+                : Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Row(children: [
+                      const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(widget.downloading ? context.l10n.headingDownloading : context.l10n.headingReading,
+                            style: help, maxLines: 2, overflow: TextOverflow.ellipsis),
+                      ),
+                    ]),
+                  ),
+          ),
           const SizedBox(height: 14),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             IconButton(

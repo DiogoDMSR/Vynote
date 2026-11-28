@@ -100,6 +100,13 @@ mixin _PanelParts<T extends StatefulWidget> on State<T> {
         child: Text(t, style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w600)),
       );
 
+  /// Una sección que no aplica (su interruptor está apagado) sigue ocupando su lugar, apagada y sin respuesta al toque:
+  /// así el panel no cambia de tamaño al prender o apagar opciones.
+  Widget _dimmed(bool on, Widget child) => IgnorePointer(
+        ignoring: !on,
+        child: ExcludeFocus(excluding: !on, child: Opacity(opacity: on ? 1 : .38, child: child)),
+      );
+
   Widget _sliderRow(String label, String value, Widget slider) => Row(children: [
         SizedBox(width: 72, child: Text(label, style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w600))),
         Expanded(child: slider),
@@ -250,6 +257,7 @@ class _PenPanelState extends State<_PenPanel> with _PanelParts<_PenPanel> {
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: ChoiceChip(
+                showCheckmark: false,
                 label: Text([context.l10n.penEraserSmall, context.l10n.penEraserMedium, context.l10n.penEraserLarge][i]),
                 selected: ts.eraserSize == i,
                 onSelected: (_) => _set(() => ts.eraserSize = i),
@@ -362,15 +370,23 @@ class _ShapePanelState extends State<_ShapePanel> with _PanelParts<_ShapePanel> 
           Expanded(child: _label(context.l10n.shapesFill)),
           Switch(key: const Key('shapeFillSwitch'), value: ts.shapeFill, onChanged: (v) => _set(() => ts.shapeFill = v)),
         ]),
-        if (!shapeFillable(ts.shapeKind)) Text(context.l10n.shapesNoFill, style: sub),
-        if (ts.shapeFill) ...[
-          const SizedBox(height: 6),
+        // el aviso y el color de relleno ocupan siempre su lugar (el aviso invisible, el color apagado sin relleno)
+        Visibility(
+          visible: !shapeFillable(ts.shapeKind),
+          maintainSize: true,
+          maintainAnimation: true,
+          maintainState: true,
+          child: Text(context.l10n.shapesNoFill, style: sub),
+        ),
+        const SizedBox(height: 6),
+        _dimmed(
+          ts.shapeFill,
           ColorChooser(
             color: ts.shapeFillColor,
             onPick: (hex, {required fromWheel}) => _set(() => ts.shapeFillColor = hex),
             onEyedropper: () => Navigator.of(context).pop(EyeTarget.shapeFill),
           ),
-        ],
+        ),
         const Divider(height: 24),
         Row(children: [
           Expanded(
@@ -543,33 +559,38 @@ class _PaintPanelState extends State<_PaintPanel> with _PanelParts<_PaintPanel> 
             )),
             const Divider(height: 20),
             _switchRow(context.l10n.paintBackground, const Key('paintBgSwitch'), pp.bg, _canOff(false, true, true), (on) => _pp((q) => q.copyWith(bg: on))),
-            if (pp.bg) ...[
-              _favSection(ts, (f) => _set(f)),
-              const SizedBox(height: 12),
-              ColorChooser(
-                color: p.color,
-                onPick: (hex, {required fromWheel}) => _set(() => ts.setColor(hex)),
-                onEyedropper: () => Navigator.of(context).pop(EyeTarget.tool),
-              ),
-              const SizedBox(height: 4),
-              _sliderRow(context.l10n.penOpacity, '${(p.opacity * 100).round()}%', Slider(
-                value: p.opacity.clamp(.2, 1.0),
-                min: .2,
-                max: 1,
-                onChanged: (v) => _set(() => p.opacity = (v * 100).round() / 100),
-              )),
-            ],
+            _dimmed(
+              pp.bg,
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                _favSection(ts, (f) => _set(f)),
+                const SizedBox(height: 12),
+                ColorChooser(
+                  color: p.color,
+                  onPick: (hex, {required fromWheel}) => _set(() => ts.setColor(hex)),
+                  onEyedropper: () => Navigator.of(context).pop(EyeTarget.tool),
+                ),
+                const SizedBox(height: 4),
+                _sliderRow(context.l10n.penOpacity, '${(p.opacity * 100).round()}%', Slider(
+                  value: p.opacity.clamp(.2, 1.0),
+                  min: .2,
+                  max: 1,
+                  onChanged: (v) => _set(() => p.opacity = (v * 100).round() / 100),
+                )),
+              ]),
+            ),
             const Divider(height: 20),
             _switchRow(context.l10n.paintGlitter, const Key('paintGlitterSwitch'), _glitterOn, _canOff(true, false, true), (on) => _pp((q) => q.copyWith(glitter: on ? .5 : 0))),
-            if (_glitterOn)
+            _dimmed(
+              _glitterOn,
               _sliderRow(context.l10n.paintAmount, '${(pp.glitter * 100).round()}%', Slider(
-                value: pp.glitter,
+                value: pp.glitter.clamp(.05, 1.0),
                 min: .05,
                 onChanged: (v) => _pp((q) => q.copyWith(glitter: (v * 100).round() / 100)),
               )),
+            ),
             const Divider(height: 20),
             _switchRow(context.l10n.shapesTitle, const Key('paintShapesSwitch'), pp.shapes, _canOff(true, true, false), (on) => _pp((q) => q.copyWith(shapes: on))),
-            if (pp.shapes) ..._shapeOptions(scheme),
+            _dimmed(pp.shapes, Column(crossAxisAlignment: CrossAxisAlignment.start, children: _shapeOptions(scheme))),
           ]),
         ),
       ),

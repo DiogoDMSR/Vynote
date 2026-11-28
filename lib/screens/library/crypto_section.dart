@@ -161,10 +161,18 @@ Future<String?> askPassphrase(BuildContext context, {required bool confirm}) {
                   decoration: InputDecoration(labelText: ctx.l10n.cryptoPassRepeat),
                   onSubmitted: (_) => submit(),
                 ),
-              if (error != null) ...[
-                const SizedBox(height: 10),
-                Text(error!, key: const Key('cryptoDialogError'), style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
-              ],
+              // el error tiene su lugar reservado (dos renglones): al aparecer el diálogo no crece
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 44,
+                child: error == null
+                    ? null
+                    : Text(error!,
+                        key: const Key('cryptoDialogError'),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
+              ),
             ]),
           ),
           actions: [
