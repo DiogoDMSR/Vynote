@@ -1337,7 +1337,7 @@
   "@menuExportFormatPdf": {
     "description": "Export format name: PDF"
   },
-  "menuExportFormatPng": "Imágenes (PNG)",
+  "menuExportFormatPng": "Imágenes",
   "@menuExportFormatPng": {
     "description": "Export format name: PNG images"
   },
@@ -1361,7 +1361,7 @@
   "@menuExportAllPng": {
     "description": "Export option description: all sheets as PNGs in a zip"
   },
-  "menuExportVynoteTitle": "Cuaderno de Vynote (.vynote)",
+  "menuExportVynoteTitle": "Cuaderno de Vynote",
   "@menuExportVynoteTitle": {
     "description": "Export option: notebook as a .vynote file"
   },
@@ -1373,7 +1373,7 @@
   "@menuExportSheetPdf": {
     "description": "Export option: PDF of the current sheet"
   },
-  "menuExportSheetPng": "Imagen de esta hoja (PNG)",
+  "menuExportSheetPng": "Imagen de esta hoja",
   "@menuExportSheetPng": {
     "description": "Export option: image of the current sheet"
   },
@@ -2707,17 +2707,17 @@
   "@indexMindMap": {
     "description": "Tooltip of the index panel button that exports the index as a mind map"
   },
-  "mindMapTitle": "Mapa conceptual del índice",
+  "mindMapTitle": "Mapa del índice",
   "@mindMapTitle": {
-    "description": "Title of the dialog that asks the mind map format"
+    "description": "Title of the mind map preview dialog"
   },
-  "mindMapPng": "Imagen (PNG)",
+  "mindMapPng": "Guardar imagen",
   "@mindMapPng": {
-    "description": "Mind map export option: picture"
+    "description": "Mind map preview button: save the picture"
   },
-  "mindMapFreemind": "Mapa editable (.mm)",
+  "mindMapFreemind": "Guardar mapa editable",
   "@mindMapFreemind": {
-    "description": "Mind map export option: editable FreeMind file"
+    "description": "Mind map preview button: save the editable FreeMind file"
   },
   "mindMapSaved": "Mapa guardado",
   "@mindMapSaved": {

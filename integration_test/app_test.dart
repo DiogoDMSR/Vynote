@@ -3034,19 +3034,31 @@ void main() {
       return true;
     };
 
+    // un toque abre la vista previa (con el mapa ya dibujado) y de ahí se guarda la imagen
     await t.tap(find.byKey(const Key('indexMindMap')));
-    await settle(t, 600);
-    await t.tap(find.byKey(const Key('mindMapPng')));
     await settle(t, 3000);
+    expect(find.byKey(const Key('mindMapPreview')), findsOneWidget);
+    expect(find.text('Mapa del índice'), findsOneWidget);
+    await t.tap(find.byKey(const Key('mindMapSavePng')));
+    await settle(t, 1500);
+    expect(find.byKey(const Key('mindMapPreview')), findsNothing);
     final png = files['Mapa & Co - mapa.png']!;
     expect(png.sublist(0, 8), [137, 80, 78, 71, 13, 10, 26, 10], reason: 'un PNG válido');
     final dim = ByteData.sublistView(png);
     expect(dim.getUint32(16), greaterThan(200));
     expect(dim.getUint32(20), greaterThan(100));
 
+    // cancelar no guarda nada
     await t.tap(find.byKey(const Key('indexMindMap')));
+    await settle(t, 3000);
+    await t.tap(find.byKey(const Key('mindMapCancel')));
     await settle(t, 600);
-    await t.tap(find.byKey(const Key('mindMapFreemind')));
+    expect(files.length, 1);
+
+    // y el mapa editable (.mm) con los títulos
+    await t.tap(find.byKey(const Key('indexMindMap')));
+    await settle(t, 3000);
+    await t.tap(find.byKey(const Key('mindMapSaveMm')));
     await settle(t, 800);
     final mm = utf8.decode(files['Mapa & Co - mapa.mm']!);
     expect(mm, contains('<map version="1.0.1">'));

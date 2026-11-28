@@ -25,22 +25,26 @@ const _margin = 48.0;
 
 Color mindMapBranchColor(int branch) => kMindMapPalette[branch < 0 ? 0 : branch % kMindMapPalette.length];
 
+/// Raíz y cabezas de columna (profundidad 1) van como píldora de color con texto blanco; el resto, como cápsula clara.
+bool _isPill(MindNode n) => n.depth <= 1;
+
 TextStyle _style(int depth, String? family) {
   final (size, weight, color) = switch (depth) {
     0 => (24.0, FontWeight.w700, const Color(0xFFFFFFFF)),
-    1 => (18.0, FontWeight.w700, _ink),
+    1 => (18.0, FontWeight.w700, const Color(0xFFFFFFFF)),
     2 => (16.0, FontWeight.w600, _ink),
-    _ => (14.5, FontWeight.w400, _ink),
+    3 => (14.5, FontWeight.w500, _ink),
+    _ => (13.5, FontWeight.w400, _ink),
   };
   return TextStyle(fontFamily: family, fontSize: size, fontWeight: weight, color: color, height: 1.2);
 }
 
-TextPainter _layoutText(String text, int depth, String? family, Color? color) {
-  final st = _style(depth, family);
+TextPainter _layoutText(String text, int depth, String? family) {
   return TextPainter(
-    text: TextSpan(text: text, style: color == null ? st : st.copyWith(color: color)),
+    text: TextSpan(text: text, style: _style(depth, family)),
     textDirection: TextDirection.ltr,
-    textAlign: TextAlign.center,
+    textAlign: depth <= 1 ? TextAlign.center : TextAlign.left,
+    textWidthBasis: TextWidthBasis.longestLine,
     maxLines: 2,
     ellipsis: '…',
   )..layout(maxWidth: _maxTextWidth);
@@ -49,12 +53,12 @@ TextPainter _layoutText(String text, int depth, String? family, Color? color) {
 EdgeInsets _pad(int depth) => switch (depth) {
       0 => const EdgeInsets.symmetric(horizontal: 30, vertical: 18),
       1 => const EdgeInsets.symmetric(horizontal: 22, vertical: 11),
-      _ => const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      _ => const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
     };
 
 /// Tamaño de un nodo según su texto (hasta 2 líneas de [_maxTextWidth] de ancho, con "…").
 Size measureMindNode(String text, int depth, {String? fontFamily}) {
-  final tp = _layoutText(text, depth, fontFamily, null);
+  final tp = _layoutText(text, depth, fontFamily);
   final p = _pad(depth);
   final s = Size(tp.width + p.horizontal, tp.height + p.vertical);
   tp.dispose();
@@ -63,52 +67,73 @@ Size measureMindNode(String text, int depth, {String? fontFamily}) {
 
 /// Acomoda [root] con las medidas del dibujo.
 MindMap layoutMindMapForPaint(MindNode root, {String? fontFamily}) =>
-    layoutMindMap(root, (t, d) => measureMindNode(t, d, fontFamily: fontFamily), hGap: 46, vGap: 10);
+    layoutMindMap(root, (t, d) => measureMindNode(t, d, fontFamily: fontFamily), indent: 22, colGap: 40, vGap: 8, rootGap: 56);
+
+Paint _line(Color c, double w) => Paint()
+  ..style = PaintingStyle.stroke
+  ..strokeCap = StrokeCap.round
+  ..strokeJoin = StrokeJoin.round
+  ..strokeWidth = w
+  ..color = c
+  ..isAntiAlias = true;
 
 /// Pinta el mapa (sin fondo ni margen) en [c], con las coordenadas del propio mapa.
 void paintMindMap(ui.Canvas c, MindMap map, {String? fontFamily}) {
-  // aristas: curvas suaves del color de la rama, más gruesas cerca de la raíz
-  for (final e in map.edges) {
-    final to = e.to, from = e.from;
-    final right = to.side >= 0;
-    final a = Offset(right ? from.rect.right : from.rect.left, from.rect.center.dy);
-    final b = Offset(right ? to.rect.left : to.rect.right, to.rect.center.dy);
-    final dx = (b.dx - a.dx) * .55;
-    final path = Path()
-      ..moveTo(a.dx, a.dy)
-      ..cubicTo(a.dx + dx, a.dy, b.dx - dx, b.dy, b.dx, b.dy);
+  final root = map.root;
+  final cols = root.children;
+  // organigrama: de la raíz baja una línea, una barra cubre la fila y de la barra baja una línea a cada columna
+  if (cols.isNotEmpty) {
+    final x0 = root.rect.center.dx, yFrom = root.rect.bottom;
+    final bar = (yFrom + cols.map((n) => n.rect.top).reduce(math.min)) / 2;
+    final xs = [for (final n in cols) n.rect.center.dx];
+    final lo = math.min(x0, xs.reduce(math.min)), hi = math.max(x0, xs.reduce(math.max));
+    final grey = _line(const Color(0xFF8C97A8), 3.4);
     c.drawPath(
-        path,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeCap = StrokeCap.round
-          ..strokeWidth = switch (to.depth) { 1 => 5.0, 2 => 3.2, _ => 2.2 }
-          ..color = mindMapBranchColor(to.branch).withValues(alpha: to.depth <= 2 ? .9 : .75)
-          ..isAntiAlias = true);
+        Path()
+          ..moveTo(x0, yFrom)
+          ..lineTo(x0, bar)
+          ..moveTo(lo, bar)
+          ..lineTo(hi, bar),
+        grey);
+    for (final n in cols) {
+      c.drawLine(Offset(n.rect.center.dx, bar), Offset(n.rect.center.dx, n.rect.top), _line(mindMapBranchColor(n.branch), 3.4));
+    }
+  }
+  // árbol con sangría: una vertical por padre por el costado izquierdo de sus hijos y un tramo horizontal a cada hijo
+  for (final p in map.nodes) {
+    if (p.depth < 1 || p.children.isEmpty) continue;
+    final x = p.rect.left + map.indent / 2;
+    final path = Path()
+      ..moveTo(x, p.rect.bottom)
+      ..lineTo(x, p.children.last.rect.center.dy);
+    for (final ch in p.children) {
+      path
+        ..moveTo(x, ch.rect.center.dy)
+        ..lineTo(ch.rect.left, ch.rect.center.dy);
+    }
+    c.drawPath(path, _line(mindMapBranchColor(p.branch).withValues(alpha: .85), p.depth == 1 ? 2.6 : 2.0));
   }
   for (final n in map.nodes) {
     final r = n.rect;
     final col = n.kind == MindKind.root ? _rootColor : mindMapBranchColor(n.branch);
-    final rr = RRect.fromRectAndRadius(r, Radius.circular(n.kind == MindKind.heading ? 10 : r.height / 2));
+    final pill = _isPill(n);
+    final rr = RRect.fromRectAndRadius(r, Radius.circular(pill ? r.height / 2 : 9));
     final fill = Paint()..isAntiAlias = true;
-    Color? text;
-    switch (n.kind) {
-      case MindKind.root || MindKind.section:
-        c.drawRRect(rr.shift(const Offset(0, 2)), Paint()..color = const Color(0x22000000)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3));
-        c.drawRRect(rr, fill..color = col);
-        text = const Color(0xFFFFFFFF);
-      case MindKind.heading:
-        c.drawRRect(rr, fill..color = col.withValues(alpha: .13));
-        c.drawLine(
-            Offset(r.left + 10, r.bottom - 1.5),
-            Offset(r.right - 10, r.bottom - 1.5),
-            Paint()
-              ..color = col
-              ..strokeWidth = 2.4
-              ..strokeCap = StrokeCap.round
-              ..isAntiAlias = true);
+    if (pill) {
+      c.drawRRect(rr.shift(const Offset(0, 2)), Paint()..color = const Color(0x22000000)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3));
+      c.drawRRect(rr, fill..color = col);
+    } else {
+      c.drawRRect(rr, fill..color = col.withValues(alpha: .13));
+      c.drawLine(
+          Offset(r.left + 10, r.bottom - 1.5),
+          Offset(r.right - 10, r.bottom - 1.5),
+          Paint()
+            ..color = col
+            ..strokeWidth = 2.2
+            ..strokeCap = StrokeCap.round
+            ..isAntiAlias = true);
     }
-    final tp = _layoutText(n.text, n.depth, fontFamily, text);
+    final tp = _layoutText(n.text, n.depth, fontFamily);
     tp.paint(c, Offset(r.left + (r.width - tp.width) / 2, r.top + (r.height - tp.height) / 2));
     tp.dispose();
   }
