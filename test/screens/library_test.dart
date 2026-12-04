@@ -20,6 +20,7 @@ void main() {
   });
   tearDown(() async {
     Storage.useIsolates = true;
+    await Storage.settleWrites(); // escrituras en segundo plano de saveIndex
     if (await root.exists()) await root.delete(recursive: true);
   });
 

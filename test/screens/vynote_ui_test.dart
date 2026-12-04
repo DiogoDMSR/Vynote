@@ -30,6 +30,7 @@ void main() {
     Storage.useIsolates = true;
     Pickers.vynote = savedPickers;
     saveVynote = savedSave;
+    await Storage.settleWrites(); // escrituras en segundo plano de saveIndex
     await root.delete(recursive: true);
   });
 

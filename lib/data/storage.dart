@@ -121,7 +121,12 @@ class Storage {
   static Future<void> settleWrites() async {
     final end = DateTime.now().add(const Duration(seconds: 5));
     while (_inflight.isNotEmpty && DateTime.now().isBefore(end)) {
-      await Future.wait(_inflight.toList());
+      // con tope: una escritura que nació en el reloj falso de un testWidgets no termina nunca fuera de él
+      try {
+        await Future.wait(_inflight.toList()).timeout(end.difference(DateTime.now()));
+      } on TimeoutException {
+        return;
+      }
     }
   }
 
