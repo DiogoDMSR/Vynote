@@ -579,7 +579,7 @@ Everything is decided by `SyncController` (`lib/sync/sync_controller.dart`); the
 | "Sync now" | manual; cuts the backoff short | one pass |
 
 **Never two passes at once:** a request that arrives while one is running (poll, debounce, "now"...) does not start
-another: it marks "one more when this finishes", and any that arrive in the meantime are merged into that one. With the
+another: it marks "one more when this finishes", and any that arrive in the meantime are merged into that one. The exception is the periodic poll: if a pass is already running it is dropped (otherwise, with passes slower than the poll interval, the run of passes would never end). A manual "Sync now" / "Refresh" resolves when ONE pass that started after the request finishes, not when the whole run ends. With the
 app closed, see "Background (Android)".
 
 **Indicator.** In the bar at the top of the library and the editor, a small icon (no text; the text is in the tooltip):
