@@ -44,6 +44,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart' hide testWidgets;
 import 'package:image/image.dart' as pimg;
 import 'package:integration_test/integration_test.dart';
+import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart' show PdfColor;
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -213,16 +214,23 @@ void main() {
     expect((await s.loadNotebook(nb)).strokes.length, 1, reason: 'el trazo quedó guardado en disco');
   });
 
-  testWidgets('biblioteca: crear cuaderno sin nombre entra igual con "Cuaderno sin título" (y numera el siguiente)', (t) async {
+  testWidgets('biblioteca: crear cuaderno sin nombre entra igual con "Mi cuaderno <fecha y hora>" (y no repite nombre)', (t) async {
     await start(t);
-    for (final (field, expected) in [('', 'Cuaderno sin título'), ('   ', 'Cuaderno sin título 2')]) {
+    final hoy = DateFormat('dd/MM/yyyy').format(DateTime.now());
+    final nombres = <String>[];
+    for (final field in ['', '   ']) {
       await createNotebook(t, field);
       expect(find.byType(PageEditor), findsOneWidget, reason: 'entró al cuaderno');
-      expect((t.widget(find.byKey(const Key('nbTitle'))) as Text).data, expected);
+      final name = (t.widget(find.byKey(const Key('nbTitle'))) as Text).data!;
+      expect(name, startsWith('Mi cuaderno '));
+      // la fecha de hoy (si la prueba cruza la medianoche entre los dos, no se comprueba)
+      if (name.contains(hoy)) expect(name, matches(RegExp(r'^Mi cuaderno \d\d/\d\d/\d{4} \d\d:\d\d( 2)?$')));
+      nombres.add(name);
       await t.tap(find.byKey(const Key('back')));
       await settle(t, 1200);
-      expect(find.byKey(Key('nb-$expected')), findsOneWidget);
+      expect(find.byKey(Key('nb-$name')), findsOneWidget);
     }
+    expect(nombres[1], isNot(nombres[0]), reason: 'dos creados en el mismo minuto no se llaman igual');
   });
 
   testWidgets('modo lectura: el lápiz no dibuja', (t) async {

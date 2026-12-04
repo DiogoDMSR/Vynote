@@ -216,13 +216,14 @@
   "@shortcutsSheet": {
     "description": "Section title in the shortcuts dialog: shortcuts on the sheet"
   },
-  "newNotebookHint": "Ej: Análisis II",
-  "@newNotebookHint": {
-    "description": "Example name hint in the new notebook dialog"
-  },
-  "newNotebookDefaultName": "Cuaderno sin título",
-  "@newNotebookDefaultName": {
-    "description": "Nombre que recibe un cuaderno nuevo si se crea sin escribir ninguno (si ya existe, se le suma un número)."
+  "newNotebookAutoName": "Mi cuaderno {date}",
+  "@newNotebookAutoName": {
+    "description": "Nombre de un cuaderno creado sin escribir uno: lleva la fecha y hora de creación.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
   },
   "newNotebookTitle": "Nuevo cuaderno",
   "@newNotebookTitle": {

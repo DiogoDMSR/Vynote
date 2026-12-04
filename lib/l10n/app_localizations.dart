@@ -423,17 +423,11 @@ abstract class L {
   /// **'En la hoja'**
   String get shortcutsSheet;
 
-  /// Example name hint in the new notebook dialog
+  /// Nombre de un cuaderno creado sin escribir uno: lleva la fecha y hora de creación.
   ///
   /// In es, this message translates to:
-  /// **'Ej: Análisis II'**
-  String get newNotebookHint;
-
-  /// Nombre que recibe un cuaderno nuevo si se crea sin escribir ninguno (si ya existe, se le suma un número).
-  ///
-  /// In es, this message translates to:
-  /// **'Cuaderno sin título'**
-  String get newNotebookDefaultName;
+  /// **'Mi cuaderno {date}'**
+  String newNotebookAutoName(String date);
 
   /// Title of the new notebook dialog
   ///

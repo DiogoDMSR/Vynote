@@ -23,4 +23,8 @@ void main() {
     expect(fmtDuration(65999), '1:05');
     expect(fmtDuration(600000), '10:00');
   });
+
+  test('autoNotebookName', () {
+    expect(autoNotebookName(es, now: DateTime(2026, 12, 4, 15, 30)), 'Mi cuaderno 04/12/2026 15:30');
+  });
 }

@@ -682,8 +682,8 @@ class NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObser
         final bytes = await buildPdfWithProgress(context, store, d);
         if (bytes == null) return;
         await SharePlus.instance.share(ShareParams(
-          files: [XFile.fromData(bytes, mimeType: 'application/pdf', name: '${nb.name}.pdf')],
-          fileNameOverrides: ['${nb.name}.pdf'],
+          files: [XFile.fromData(bytes, mimeType: 'application/pdf', name: '${safeFileName(nb.name)}.pdf')],
+          fileNameOverrides: ['${safeFileName(nb.name)}.pdf'],
           title: nb.name,
         ));
       case 'print':

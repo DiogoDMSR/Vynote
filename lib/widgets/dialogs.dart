@@ -48,9 +48,12 @@ Future<String?> askText(BuildContext context, String title, {String initial = ''
 Future<({String name, bool canvas})?> askNewNotebook(BuildContext context, {String? hint}) {
   final c = TextEditingController();
   var canvas = false;
+  String? autoName;
   return showDialog<({String name, bool canvas})>(
     context: context,
     builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
+      // el nombre automático se calcula una vez al abrir: es el que recibe si no se escribe nada
+      autoName ??= autoNotebookName(ctx.l10n);
       final cs = Theme.of(ctx).colorScheme;
       Widget kind(Key key, IconData icon, String title, String sub, bool value) => Expanded(
             child: InkWell(
@@ -84,7 +87,7 @@ Future<({String name, bool canvas})?> askNewNotebook(BuildContext context, {Stri
               controller: c,
               autofocus: true,
               textCapitalization: TextCapitalization.sentences,
-              decoration: InputDecoration(hintText: hint ?? ctx.l10n.newNotebookHint),
+              decoration: InputDecoration(hintText: hint ?? autoName),
               onSubmitted: (v) => Navigator.pop(ctx, (name: v, canvas: canvas)),
             ),
             const SizedBox(height: 16),

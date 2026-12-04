@@ -54,10 +54,14 @@
   "shortcutsTitle": "Atalhos de teclado",
   "shortcutsTyping": "Digitando",
   "shortcutsSheet": "Na página",
-  "newNotebookHint": "Ex.: Análise II",
-  "newNotebookDefaultName": "Caderno sem título",
-  "@newNotebookDefaultName": {
-    "description": "Nombre que recibe un cuaderno nuevo si se crea sin escribir ninguno (si ya existe, se le suma un número)."
+  "newNotebookAutoName": "Meu caderno {date}",
+  "@newNotebookAutoName": {
+    "description": "Nombre de un cuaderno creado sin escribir uno: lleva la fecha y hora de creación.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
   },
   "newNotebookTitle": "Novo caderno",
   "newNotebookSheets": "Páginas",

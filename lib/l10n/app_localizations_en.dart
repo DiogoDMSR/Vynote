@@ -172,10 +172,9 @@ class LEn extends L {
   String get shortcutsSheet => 'On the page';
 
   @override
-  String get newNotebookHint => 'E.g.: Analysis II';
-
-  @override
-  String get newNotebookDefaultName => 'Untitled notebook';
+  String newNotebookAutoName(String date) {
+    return 'My notebook $date';
+  }
 
   @override
   String get newNotebookTitle => 'New notebook';
