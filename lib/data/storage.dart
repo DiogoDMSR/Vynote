@@ -906,6 +906,9 @@ class Storage {
   /// El md5 del archivo [f] (null si no existe): el mismo que usa la sincronización.
   Future<String?> _fileMd5(File f) async => await f.exists() ? _hash(await f.readAsBytes()) : null;
 
+  /// El md5 del archivo de la hoja [sheetId] en disco (null si no existe).
+  Future<String?> sheetFileMd5(String nbId, String sheetId) => _fileMd5(sheetFile(nbId, sheetId));
+
   /// El md5 del `notebook.json` de [nbId] en disco (null si no existe). Sincrónico: se usa en el mismo turno en que se aplica
   /// algo a la memoria, sin que nada se cuele en el medio.
   String? notebookJsonMd5Sync(String nbId) {

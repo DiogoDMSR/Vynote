@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -236,25 +235,12 @@ class NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObser
     // Todo lo que decide y aplica pasa en el mismo turno, sin awaits en el medio: no se puede colar una edición.
     final d = _liveDoc;
     if (d == null) return false;
-    if (d.hasDirty || _dirty || _saveTimer?.isActive == true || store.isSaving(nb.id) || store.hasUnsavedMeta(d)) return false;
-    if (store.notebookJsonMd5Sync(nb.id) != expectDiskMd5) return false;
-    final Notebook remote;
-    try {
-      remote = Notebook(nb.id, nb.name, bg: nb.bg, image: nb.image, paper: nb.paper, spacing: nb.spacing, size: nb.size, canvas: nb.canvas, canvasW: nb.canvasW)
-        ..active = nb.active
-        ..loadSheetsJson(jsonDecode(text) as Map);
-    } catch (_) {
-      return false;
-    }
     final ed = editorKey.currentState;
     final seen = d.sheets.isEmpty ? null : d.sheets[curSheet].id;
-    final r = applyRemoteNotebook(d, remote,
-        pinned: ed?.pinnedSheets() ?? const {},
-        fileExists: (id) => store.sheetFile(nb.id, id).existsSync(),
-        editing: () => ed?.busyEditing ?? false);
-    if (r == LiveApply.refused) return false;
-    final write = store.adoptNotebookJsonLive(d, Uint8List.fromList(utf8.encode(text)));
-    if (r == LiveApply.structure) {
+    final (:result, :write) = applyNotebookJsonNow(store, d, text, expectDiskMd5,
+        pinned: ed?.pinnedSheets() ?? const {}, editing: ed?.busyEditing ?? false, saveBusy: _dirty || _saveTimer?.isActive == true);
+    if (result == LiveApply.refused) return false;
+    if (result == LiveApply.structure) {
       ed?.clearHistory(); // las acciones del historial guardan índices de hoja: ya no valen
       final k = seen == null ? -1 : d.indexOfSheet(seen);
       final to = k >= 0 ? k : curSheet.clamp(0, d.sheetCount - 1); // si se borró la que se veía: el mismo lugar
@@ -272,7 +258,7 @@ class NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObser
     try {
       await write;
     } catch (_) {
-      return true; // ya está aplicado en memoria; el próximo guardado reescribe el archivo
+      // ya está aplicado en memoria; el próximo guardado reescribe el archivo
     }
     return true;
   }

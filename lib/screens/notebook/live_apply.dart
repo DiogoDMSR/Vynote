@@ -1,3 +1,7 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import '../../data/storage.dart';
 import '../../domain/domain.dart';
 
 /// Qué pasó al aplicar en vivo un `notebook.json` de la nube (ver [applyRemoteNotebook]).
@@ -100,4 +104,34 @@ bool _same(List<String> a, List<String> b) {
     if (a[i] != b[i]) return false;
   }
   return true;
+}
+
+/// Aplica a [doc] y a su disco un `notebook.json` de la nube ([text], ya validado) que en disco tiene que seguir siendo el de md5
+/// [expectDiskMd5]. Sincrónica (nada se cuela en el medio): decide, aplica a la memoria y deja encolada la escritura del
+/// archivo en `write`, que quien llama espera. [saveBusy]: hay un guardado pendiente en el cuaderno (el temporizador del
+/// editor). Ver [applyRemoteNotebook] y `Storage.adoptNotebookJsonLive`.
+({LiveApply result, Future<void>? write}) applyNotebookJsonNow(
+  Storage store,
+  NotebookDoc doc,
+  String text,
+  String expectDiskMd5, {
+  required Set<String> pinned,
+  required bool editing,
+  required bool saveBusy,
+}) {
+  const refused = (result: LiveApply.refused, write: null);
+  if (saveBusy || doc.hasDirty || store.isSaving(doc.id) || store.hasUnsavedMeta(doc)) return refused;
+  if (store.notebookJsonMd5Sync(doc.id) != expectDiskMd5) return refused;
+  final nb = doc.nb;
+  final Notebook remote;
+  try {
+    remote = Notebook(nb.id, nb.name, bg: nb.bg, image: nb.image, paper: nb.paper, spacing: nb.spacing, size: nb.size, canvas: nb.canvas, canvasW: nb.canvasW)
+      ..loadSheetsJson(jsonDecode(text) as Map);
+  } catch (_) {
+    return refused;
+  }
+  final r = applyRemoteNotebook(doc, remote,
+      pinned: pinned, fileExists: (id) => store.sheetFile(nb.id, id).existsSync(), editing: () => editing);
+  if (r == LiveApply.refused) return refused;
+  return (result: r, write: store.adoptNotebookJsonLive(doc, Uint8List.fromList(utf8.encode(text))));
 }

@@ -414,8 +414,9 @@ class SyncEngine {
       _rep.localChanged = true;
       return;
     }
-    if (L != null && L == B && R == null && !lv.sheetIds.contains(sid)) {
-      _deferred.add((p, true)); // la borró la nube y el cuaderno ya no la tiene: se borra el archivo al final
+    if (L != null && L == B && R == null) {
+      // la borró la nube: se borra el archivo al final, si para entonces el cuaderno ya no la tiene (el notebook.json va después)
+      _deferred.add((p, true));
       return;
     }
     _wait(p); // cambió en los dos lados, o la sigue usando el cuaderno: queda para el cierre
