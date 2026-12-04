@@ -1,10 +1,12 @@
 import 'dart:ui' show AppLifecycleState;
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:apuntes/data/storage.dart';
 import 'package:apuntes/sync/fake_backend.dart';
 import 'package:apuntes/sync/fake_remote_store.dart';
+import 'package:apuntes/sync/live_notebook.dart';
 import 'package:apuntes/sync/remote_store.dart';
 import 'package:apuntes/sync/sync_controller.dart';
 import 'package:apuntes/sync/sync_engine.dart';
@@ -13,6 +15,21 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// El planificador de la sincronización (cuándo corre una pasada), con reloj falso: la pasada real del motor se
 /// reemplaza por una que cuenta y tarda [passTime] de reloj falso.
+class _FakeLive implements LiveNotebook {
+  @override
+  String get id => 'n1';
+  @override
+  Set<String> get sheetIds => {};
+  @override
+  Future<bool> replaceSheet(String sheetId, Uint8List bytes, String expectDiskMd5) async => false;
+  @override
+  Future<bool> putNewSheetFile(String sheetId, Uint8List bytes) async => false;
+  @override
+  Future<bool> deleteSheetFile(String sheetId, String expectDiskMd5) async => false;
+  @override
+  Future<bool> applyNotebookJson(String text, String expectDiskMd5) async => false;
+}
+
 void main() {
   late SyncController c;
   late FakeAsync fa;
@@ -49,6 +66,59 @@ void main() {
   }
 
   void tick(int seconds) => fa.elapse(Duration(seconds: seconds));
+
+  test('consulta cada 45 s sin cuadernos abiertos y cada 10 s con alguno abierto', () {
+    setUp0(() {
+      tick(42); // (ya pasaron 2 s de la conexión)
+      expect(passes, 1, reason: 'sin nada abierto: a los 45 s recién');
+      tick(4);
+      expect(passes, 2);
+      final live = _FakeLive();
+      c.attachLive(live); // se abre un cuaderno: pasa a consultar cada 10 s
+      final p = passes;
+      tick(9);
+      expect(passes, p, reason: 'a los 9 s todavía no');
+      tick(3); // 10 s + lo que tarda la pasada
+      expect(passes, p + 1);
+      tick(10);
+      expect(passes, p + 2);
+      tick(10);
+      expect(passes, p + 3);
+      // se cierra: el próximo tick (el que ya estaba programado) reprograma a 45 s
+      c.detachLive(live.id);
+      tick(10);
+      final q = passes;
+      expect(q, p + 4);
+      tick(40);
+      expect(passes, q, reason: 'otra vez cada 45 s');
+      tick(6);
+      expect(passes, q + 1);
+    });
+  });
+
+  test('con busyNotebooks (cuaderno abierto sin registrar) también consulta cada 10 s', () {
+    setUp0(() {
+      c.busyNotebooks = () => {'n1'};
+      tick(46); // el tick largo que ya estaba programado
+      final p = passes;
+      expect(p, 2);
+      tick(11);
+      expect(passes, p + 1);
+    });
+  });
+
+  test('detachLive con only: no saca a un editor más nuevo del mismo cuaderno', () {
+    setUp0(() {
+      final viejo = _FakeLive(), nuevo = _FakeLive();
+      c.attachLive(viejo);
+      c.attachLive(nuevo);
+      c.detachLive('n1', only: viejo); // el viejo se cierra después de que el nuevo se anotó
+      tick(11);
+      final p = passes;
+      tick(10);
+      expect(passes, p + 1, reason: 'sigue habiendo un cuaderno abierto');
+    });
+  });
 
   test('debounce: tras guardar espera 5 s desde el último guardado y hace UNA pasada', () {
     setUp0(() {
