@@ -899,6 +899,92 @@ class Storage {
     }
   }
 
+  // ---- cuaderno ABIERTO en el editor (sincronización en vivo) ----
+  // Ninguno de estos métodos hace `_disk.remove`: mantienen coherente lo que se recuerda del disco para que el guardado y
+  // [unloadSheets] sigan andando. Ninguno llama a [onSaved]: lo que se aplica ya es lo de la nube, no hay nada que subir.
+
+  /// El md5 del archivo [f] (null si no existe): el mismo que usa la sincronización.
+  Future<String?> _fileMd5(File f) async => await f.exists() ? _hash(await f.readAsBytes()) : null;
+
+  /// El md5 del `notebook.json` de [nbId] en disco (null si no existe).
+  Future<String?> notebookJsonMd5(String nbId) => _fileMd5(_nbFile(nbId));
+
+  /// El md5 del archivo de la hoja [sheetId] en disco (null si no existe).
+  Future<String?> sheetFileMd5(String nbId, String sheetId) => _fileMd5(sheetFile(nbId, sheetId));
+
+  /// En memoria hay datos del cuaderno (orden, títulos, secciones...) que todavía no están en su notebook.json.
+  bool hasUnsavedMeta(NotebookDoc doc) {
+    final st = _disk[doc.nb.id];
+    return st == null || jsonEncode(_diskJson(doc.nb)) != st.meta;
+  }
+
+  /// Reemplaza el contenido de la hoja [sheetId] de [doc] (abierto) por [bytes] (un `.sheet` válido). Solo si el archivo en
+  /// disco sigue teniendo el md5 [expectDiskMd5] y la hoja se puede soltar ([canUnload] además de las reglas de
+  /// [unloadSheets]: no sucia, sin guardado en curso, igual a su archivo). Si estaba cargada se suelta, se escribe y se vuelve
+  /// a cargar (el editor se entera por [NotebookDoc.addLoadListener]). Si el usuario dibuja en la hoja mientras está suelta,
+  /// el trazo queda "caído" y al cargarla se junta y se marca sucia: no se pierde. false = no se pudo, no se tocó nada.
+  Future<bool> replaceSheetLive(NotebookDoc doc, String sheetId, Uint8List bytes, String expectDiskMd5,
+      {bool Function(String id)? canUnload}) async {
+    final nb = doc.nb;
+    if (doc.indexOfSheet(sheetId) < 0) return false;
+    await _idle(nb.id);
+    final f = sheetFile(nb.id, sheetId);
+    if (await _fileMd5(f) != expectDiskMd5) return false;
+    final wasLoaded = doc.isLoaded(sheetId);
+    if (wasLoaded) {
+      final r = await unloadSheets(doc, [sheetId], canUnload: canUnload);
+      if (!r.unloaded.contains(sheetId)) return false;
+    }
+    try {
+      if (await _fileMd5(f) != expectDiskMd5 || _queues[nb.id]?.running != null) return false;
+      await _writeBytes(f, bytes);
+      final st = _disk[nb.id];
+      st?.hashes.remove(sheetId); // se vuelven a anotar al cargar
+      st?.digests.remove(sheetId);
+      return true;
+    } finally {
+      if (wasLoaded) await loadSheets(doc, [sheetId]);
+    }
+  }
+
+  /// Escribe el archivo de una hoja que [nb] todavía no tiene (llega antes que el notebook.json que la nombra). false si el
+  /// cuaderno ya la tiene o si el archivo ya existe.
+  Future<bool> writeNewSheetLive(Notebook nb, String sheetId, Uint8List bytes) async {
+    if (nb.allSheets.any((m) => m.id == sheetId)) return false;
+    final f = sheetFile(nb.id, sheetId);
+    if (await f.exists()) return false;
+    await _writeBytes(f, bytes); // el guardado solo borra ids de `onDisk` / `hashes`: este no está en ninguno
+    return true;
+  }
+
+  /// Borra el archivo de una hoja que [nb] ya no tiene. false si la sigue teniendo o si en disco no está lo que se esperaba.
+  Future<bool> deleteSheetLive(Notebook nb, String sheetId, String expectDiskMd5) async {
+    if (nb.allSheets.any((m) => m.id == sheetId)) return false;
+    await _idle(nb.id);
+    final f = sheetFile(nb.id, sheetId);
+    if (await _fileMd5(f) != expectDiskMd5 || nb.allSheets.any((m) => m.id == sheetId)) return false;
+    await f.delete();
+    final st = _disk[nb.id];
+    st?.hashes.remove(sheetId);
+    st?.digests.remove(sheetId);
+    st?.onDisk.remove(sheetId);
+    return true;
+  }
+
+  /// Después de aplicar en memoria un notebook.json de la nube: lo escribe tal cual ([bytes]: así su md5 en disco es el de la
+  /// base de la sincronización y no hay ida y vuelta) y deja anotado que lo que hay en memoria es lo guardado.
+  Future<void> adoptNotebookJsonLive(NotebookDoc doc, Uint8List bytes) async {
+    final nb = doc.nb;
+    await _idle(nb.id);
+    await _writeBytes(_nbFile(nb.id), bytes);
+    final st = _disk[nb.id];
+    if (st != null) {
+      st.meta = jsonEncode(_diskJson(nb));
+      st.onDisk = {for (final m in nb.allSheets) m.id};
+    }
+    _metaDone[nb.id] = jsonEncode(_metaOf(nb));
+  }
+
   /// Saca las carpetas vacías de un cuaderno al que la sincronización le borró todos los archivos.
   Future<void> pruneEmptyNotebookDir(String id) async {
     final sheets = _sheetsDir(id);
