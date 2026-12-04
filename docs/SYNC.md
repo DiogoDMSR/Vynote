@@ -230,7 +230,7 @@ establish the connection.
 
 - **Android in the background.** According to the summary of Android's power docs, foreground apps have no execution
   limits; in the background Doze and App Standby apply [24]. Sync happens when the app opens, when it returns to the
-  foreground, shortly after each save, and every 45 s while the app is visible (see "When sync
+  foreground, shortly after each save, and every 45 s (10 s with a notebook open) while the app is visible (see "When sync
   happens"). Continuous sync would need a foreground service with a notification **(unconfirmed how the system treats it in practice)**.
 - **Networks that block multicast.** Guest Wi-Fi, access points with client isolation **(unconfirmed: I did not look)**. Fallback: IP:port in the QR or typing the IP by hand.
 - **Key theft.** The app's private folder is the only place with the identity. On PC, the file must have permissions
@@ -507,29 +507,48 @@ overwritten between devices.
 
 ### Open notebook (golden rule)
 
-**Decision (2026-11-21): with a notebook open, the engine UPLOADS but NEVER writes or deletes anything locally from that
-notebook.**
+**Decision (2026-11-21, extended with live sync): with a notebook open, the engine never writes or deletes anything locally
+from that notebook on its own. It uploads what changed here, and it applies what changed in the cloud only THROUGH the editor
+(`LiveNotebook`, `lib/sync/live_notebook.dart`) and only when that is safe.** Without a `LiveNotebook` (the Android background
+task) it only uploads, as before.
 
 - **Uploading is allowed.** What `Storage` has already saved to disk (`.sheet` sheets and `notebook.json`) can be
   uploaded even while the notebook is open: the file on disk is consistent because every write is atomic (temporary
   file + rename). So what you write reaches the cloud a few seconds after saving, without closing the notebook. It is
   only uploaded if the cloud is still at the base (nobody else touched it); a deletion made here (deleted sheet) is also
   propagated. `index.json` is the same: while any notebook is open it is upload-only (the library keeps it in memory).
-- **Downloading is not.** If the cloud changed (or deleted) something in an open notebook, it is not applied: the
-  notebook goes to `SyncReport.remoteWaiting` and the editor shows a discreet banner at the top, **"Hay cambios de otro
-  dispositivo"** (There are changes from another device), with a **"Actualizar"** (Refresh) button. Refresh saves,
-  closes the notebook, runs a pass (now without the notebook open: the usual rules apply, i.e. a "(conflicto)" sheet if
-  both sides changed) and opens it again. If the banner is ignored, the changes are applied only when the notebook is
-  closed (the library syncs when you return to it).
-- **Why it is not applied live (reloading the sheet inside the open document).** It was evaluated (detach + attach of the
-  sheet, or the lazy-loading mechanism) and discarded due to risk: (1) `NotebookDoc` also keeps `notebook.json` (order,
-  titles, added or deleted sheets) in `nb.sheets`, which the screen, the sheets panel and undo share; a new or moved sheet
-  coming from another device would force reconciling that with the undo history, which points to elements that would
-  disappear; (2) a sheet that is "dirty or has unsaved changes" may be mid-gesture (stroke in progress, selection); (3)
-  `Storage` remembers each file's hash on disk so it only saves what changed, and an external change would invalidate it
-  right when writing; (4) the cost of an error is losing the user's writes, and the banner with a button does not carry
-  that risk. It stays as a future improvement: apply live only the changed remote sheets that are not dirty and have no
-  structural changes.
+- **Applied live.** The open notebook (`NotebookScreen`) implements `LiveNotebook`; the engine asks it to apply, and each
+  method answers `false` when it cannot be done without risk (then nothing was touched):
+  - **A sheet that changed only in the cloud** (local file still equal to the base): `Storage.replaceSheetLive` checks that
+    the file on disk is still the expected one, releases the sheet from memory (it must not be dirty, not be saving, be equal
+    to its file, and not be pinned by the editor: selection, text focus, stroke in progress, audio, undo/redo history),
+    writes the new bytes and loads it again; the editor repaints on its own. If the user draws on it during the instant it
+    is released, the stroke falls on an unloaded sheet (the existing "misplaced" mechanism): when the sheet is loaded again
+    it is merged and marked dirty, so nothing is lost.
+  - **A new sheet from the cloud** (the notebook does not have it yet): only its file is written; it arrives before the
+    `notebook.json` that names it. It is loaded lazily when it is seen.
+  - **`notebook.json` that changed only in the cloud, or on both sides** (merged like always): `applyRemoteNotebook`
+    (`lib/screens/notebook/live_apply.dart`) applies it to memory and `Storage.adoptNotebookJsonLive` writes it as-is (so the
+    disk md5 equals the sync base and there is no round trip). Only if nothing in memory is unsaved (no dirty sheet, no pending
+    or running save, no unsaved notebook data), the file on disk is the expected one, nobody is editing (no stroke, selection
+    or focused text) and: every sheet deleted by the cloud is neither dirty nor pinned; every new sheet already has its
+    file on disk; nothing hangs past the end of the last sheet. Deleted/added/moved sheets use `NotebookDoc.deleteSheet` /
+    `insertUnloadedSheet` / `moveSheet` without marking anything dirty (elements of the following sheets are shifted; unloaded
+    sheets need no work because their files hold local coordinates); sheets that stay keep their `SheetMeta` object (only the
+    data is copied). If the structure changed, the undo history is cleared (its actions store sheet indices) and the view stays
+    on the same sheet (by id). In an infinite canvas (one sheet per section) only data changes are applied.
+  - **A sheet file deleted by the cloud** is deleted locally at the end of the pass, but only once the already-applied
+    `notebook.json` no longer has it.
+- **Left waiting.** Everything else (a sheet changed on both sides, a sheet the editor is using, a structural change while
+  editing, unsaved local data...) is not applied: the notebook goes to `SyncReport.remoteWaiting` and the editor shows a
+  discreet banner at the top, **"Hay cambios de otro dispositivo"** (There are changes from another device), with a
+  **"Actualizar"** (Refresh) button. Refresh saves, closes the notebook, runs a pass (now without the notebook open: the
+  usual rules apply, i.e. a "(conflicto)" sheet if both sides changed) and opens it again on the same sheet. If the banner is
+  ignored, the changes are applied only when the notebook is closed (the library syncs when you return to it); the next
+  polls also retry the live apply (for example once the selection is gone).
+- **Why this is conservative.** An error here costs the user's writes, so every live path refuses when in doubt, decides and
+  applies in the same turn (no `await` between checking and changing memory), and falls back to the banner, which never risks
+  anything. Not applied live: media and templates (unique names, nothing to reconcile), and `index.json`.
 - **Races.** Which notebooks are open is checked before EACH file and again right before writing it to disk; if the user
   opened it in the meantime, that write is skipped and left for later. What the sync writes to disk (closed notebooks)
   goes through the same atomic writes of `Storage`, and a file that changed between being read and being written is not
@@ -553,7 +572,7 @@ Everything is decided by `SyncController` (`lib/sync/sync_controller.dart`); the
 |---|---|---|
 | Open the app | on start, if there is a session | one pass |
 | **Upload soon** | `Storage` signals (`onSaved`) when it finishes writing something (dirty sheets, `notebook.json`, or an index change that gets synced: opening a notebook does not count). Waits **5 s since the last save**, and **at most 30 s since the first** if writing continues non-stop | one pass per burst |
-| **Download soon** | with the app **in the foreground**, every **45 s**, a single `changes.list` call with the saved token; if there are no changes nothing is downloaded | 1 call |
+| **Download soon** | with the app **in the foreground**, every **45 s**, a single `changes.list` call with the saved token; if there are no changes nothing is downloaded. **While a notebook is open in the editor, every 10 s** (so what another device changes shows up almost live; the timer is rescheduled on every tick and when a notebook opens) | 1 call |
 | Return to foreground | `AppLifecycleState.resumed`: pass right away, and the polling resumes | one pass |
 | Go to background | if there is something saved but not uploaded, it is uploaded now (Android may close the app); no periodic polling | one pass |
 | Close a notebook | when returning to the library | one pass |
@@ -601,12 +620,13 @@ Android: on Linux the timers already run with the window minimized). Code: `lib/
 
 With the app open in the foreground:
 
-- **Idle** (nothing to upload or download): 1 `changes.list` every 45 s = **80 calls per hour**.
+- **Idle** (nothing to upload or download): 1 `changes.list` every 45 s = **80 calls per hour**; with a notebook open, every
+  10 s = **360 calls per hour**.
 - **Writing non-stop:** at most one pass every 30 s (2 per minute, 120 per hour); each pass = 1 `changes.list` + the uploads
   of what changed (typically 1 or 2 sheets + `notebook.json`, and each upload with optimistic concurrency control, i.e. 1 to
   3 calls per file) = around 5 to 10 calls. On the order of **300 to 1200 calls per hour** in the worst case, and only while
   you are actually writing.
-- **Two devices open at once:** the polls add up (160 per hour idle).
+- **Two devices open at once:** the polls add up (160 per hour idle; 720 with a notebook open in both).
 - Background: **0** periodic polls.
 
 Against the quota: Google now measures the Drive API in "quota units": **1,000,000 per minute per project and 325,000 per
