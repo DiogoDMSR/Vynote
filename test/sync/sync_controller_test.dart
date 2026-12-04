@@ -120,6 +120,33 @@ void main() {
     });
   });
 
+  test('una consulta periódica durante una pasada no encadena otra (pasadas más lentas que el intervalo)', () {
+    setUp0(() {
+      passTime = const Duration(seconds: 100); // más lenta que dos intervalos de consulta
+      tick(45); // el tick largo: empieza la pasada 2
+      expect(passes, 2);
+      tick(100); // las consultas de 45 s y 90 s caen DURANTE la pasada: se descartan
+      expect(passes, 2, reason: 'al terminar no arranca otra detrás');
+      tick(36);
+      expect(passes, 3, reason: 'la próxima consulta (a los 180 s) sí');
+    });
+  });
+
+  test('syncNow(manual) se completa con UNA pasada aunque lleguen guardados sin parar (Actualizar no se cuelga)', () {
+    setUp0(() {
+      passTime = const Duration(seconds: 30);
+      var done = false;
+      unawaited(c.syncNow(manual: true).then((_) => done = true));
+      // se sigue guardando cada 2 s: la racha de pasadas no termina
+      for (var i = 0; i < 40 && !done; i++) {
+        c.notifySaved();
+        tick(2);
+      }
+      expect(done, isTrue, reason: 'terminó una pasada y se avisó, sin esperar el final de la racha');
+      expect(passes, lessThanOrEqualTo(3));
+    });
+  });
+
   test('debounce: tras guardar espera 5 s desde el último guardado y hace UNA pasada', () {
     setUp0(() {
       c.notifySaved();

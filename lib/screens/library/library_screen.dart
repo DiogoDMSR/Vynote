@@ -279,8 +279,7 @@ class _LibraryState extends State<Library> with WidgetsBindingObserver {
     if (!mounted) return;
     if (result == 'refresh') {
       // "Actualizar" (aviso de cambios de otro dispositivo): ya está guardado y cerrado; se baja y se vuelve a abrir
-      await sync.syncNow(manual: true);
-      await sync.whenIdle();
+      await sync.syncNow(manual: true); // una pasada con el cuaderno ya cerrado (no espera a que se acabe toda la racha)
       await _reloadAfterSync();
       final again = index?.notebooks.where((n) => n.id == nb.id).firstOrNull;
       if (mounted && again != null) {

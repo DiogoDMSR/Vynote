@@ -232,7 +232,7 @@ class SyncController extends ChangeNotifier {
       _pollT = null;
       if (_session == null || !_foreground || _disposed) return;
       unawaited(marks?.beatForeground());
-      if (_retryT == null) _request(); // en retroceso se espera al reintento programado
+      if (_retryT == null) _request(poll: true); // en retroceso se espera al reintento programado
       _schedulePoll();
     });
   }
@@ -342,6 +342,10 @@ class SyncController extends ChangeNotifier {
 
   /// Pide una pasada. [manual]: lo pidió el usuario (corta el retroceso). Devuelve cuando no queda nada en curso.
   /// Los pedidos que llegan mientras corre una pasada se juntan en UNA más.
+  ///
+  /// Con [manual] el futuro se completa cuando termina UNA pasada que empezó después de este pedido (no cuando se acaba la
+  /// racha de pasadas: si siguen llegando guardados mientras sincroniza, la racha puede no terminar nunca y quien espera,
+  /// como "Actualizar", se quedaría colgado).
   Future<void> syncNow({bool manual = false}) {
     if (_session == null) return Future.value();
     if (manual) {
@@ -349,15 +353,37 @@ class SyncController extends ChangeNotifier {
     } else if (_retryT != null) {
       return _running ?? Future.value();
     }
+    final next = manual ? _passAfterNow() : null;
     _request();
-    return _running ?? Future.value();
+    return next ?? _running ?? Future.value();
   }
 
-  void _request() {
+  // pasadas empezadas y terminadas, y quienes esperan a que termine la próxima en empezar (ver [syncNow])
+  int _passesStarted = 0, _passesDone = 0;
+  final _passWaiters = <(int, Completer<void>)>[];
+
+  Future<void> _passAfterNow() {
+    final c = Completer<void>();
+    _passWaiters.add((_passesStarted + 1, c));
+    return c.future;
+  }
+
+  void _releaseWaiters({bool all = false}) {
+    for (final w in List.of(_passWaiters)) {
+      if (all || w.$1 <= _passesDone) {
+        _passWaiters.remove(w);
+        if (!w.$2.isCompleted) w.$2.complete();
+      }
+    }
+  }
+
+  /// [poll]: lo pide la consulta periódica. Si ya hay una pasada en curso se descarta (no hace falta otra detrás: la próxima
+  /// consulta mira de nuevo); si no, con pasadas más lentas que el intervalo de consulta la racha no terminaría nunca.
+  void _request({bool poll = false}) {
     final s = _session;
     if (s == null || _disposed) return;
     if (_running != null) {
-      _again = true;
+      if (!poll) _again = true;
       return;
     }
     _running = _loop(s).whenComplete(() => _running = null);
@@ -365,10 +391,17 @@ class SyncController extends ChangeNotifier {
 
   Future<void> _loop(SyncSession s) async {
     var ok = true;
-    do {
-      _again = false;
-      ok = await _run(s);
-    } while (_again && ok && _session != null && !_disposed);
+    try {
+      do {
+        _again = false;
+        _passesStarted++;
+        ok = await _run(s);
+        _passesDone++;
+        _releaseWaiters();
+      } while (_again && ok && _session != null && !_disposed);
+    } finally {
+      _releaseWaiters(all: true);
+    }
   }
 
   Duration _delay() {
@@ -550,6 +583,7 @@ class SyncController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _releaseWaiters(all: true);
     _cancelTimers();
     super.dispose();
   }

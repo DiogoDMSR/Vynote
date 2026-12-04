@@ -188,11 +188,14 @@ void main() {
     await settle(t, 300);
     expect(t.state<NotebookScreenState>(find.byType(NotebookScreen)).sheetNotifier.value, 1);
     await t.tap(find.byKey(const Key('remoteRefresh')));
-    // cierra, sincroniza y reabre el mismo cuaderno: no queda en la lista
-    for (var i = 0; i < 60 && find.byKey(const Key('remoteBanner')).evaluate().isNotEmpty; i++) {
-      await settle(t, 100);
+    // cierra, sincroniza y reabre el mismo cuaderno: no queda en la lista. Se espera con tiempo real (con la máquina cargada
+    // la pasada tarda): lo que se mira es en qué pantalla termina, no cuánto tarda.
+    final limit = DateTime.now().add(const Duration(seconds: 90));
+    while (DateTime.now().isBefore(limit)) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await t.pump(const Duration(milliseconds: 50));
+      if (find.byKey(const Key('nbTitle')).evaluate().isNotEmpty && find.byKey(const Key('remoteBanner')).evaluate().isEmpty) break;
     }
-    await until(t, () => find.byKey(const Key('nbTitle')).evaluate().isNotEmpty);
     await settle(t, 800);
     expect(find.byKey(const Key('nbTitle')), findsOneWidget, reason: 'volvió al cuaderno, no a la lista');
     await until(t, () => find.byType(PageEditor).evaluate().isNotEmpty); // el documento terminó de cargar
