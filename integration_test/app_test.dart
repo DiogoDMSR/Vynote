@@ -96,6 +96,16 @@ void main() {
     }
   }
 
+  /// Elige un fondo o plantilla en Estilo de hoja: si no es de los que se ven siempre, abre antes el desplegable "Más".
+  Future<void> pickBg(WidgetTester t, String v) async {
+    if (find.byKey(Key('bg-$v')).evaluate().isEmpty) {
+      await tapV(t, find.byKey(Key(templates.any((x) => x.$1 == v) ? 'tplMore' : 'bgMore')));
+      await settle(t, 300);
+    }
+    await tapV(t, find.byKey(Key('bg-$v')));
+    await settle(t, 200);
+  }
+
   /// En la PC, la pantalla de la tablet como se usa: horizontal y con la letra del sistema al 110 % (en Android, nada).
   /// Un test que fije su propio tamaño lo hace DESPUÉS. El idioma del sistema siempre es español (en todas las
   /// plataformas): los tests buscan textos en español.
@@ -978,18 +988,18 @@ void main() {
       final bgs = [for (final (v, _, _) in backgrounds) v, for (final (v, _, _) in templates) v];
       await fixed('estilo de hoja ($orient)', dlg, [
         for (final v in ['lined', 'polar', 'grid', 'blank', 'dots', 'cornell', 'staff', 'todo', 'mm', 'lined'])
-          ('fondo $v', () => tapV(t, find.byKey(Key('bg-$v')))),
-        for (final v in bgs) ('fondo $v', () => tapV(t, find.byKey(Key('bg-$v')))),
+          ('fondo $v', () => pickBg(t, v)),
+        for (final v in bgs) ('fondo $v', () => pickBg(t, v)),
         for (final sz in ['a5', 'a3', 'a4']) ('tamaño $sz', () => tapV(t, find.byKey(Key('size-$sz')))),
-        ('fondo grid', () => tapV(t, find.byKey(const Key('bg-grid')))),
+        ('fondo grid', () => pickBg(t, 'grid')),
         ('espaciado 7', () => tapV(t, find.byKey(const Key('spacing-7')))),
         ('espaciado 5', () => tapV(t, find.byKey(const Key('spacing-5')))),
-        ('fondo lined', () => tapV(t, find.byKey(const Key('bg-lined')))),
+        ('fondo lined', () => pickBg(t, 'lined')),
         ('espaciado 10', () => tapV(t, find.byKey(const Key('spacing-10')))),
         for (final c in ['Crema', 'Celeste', 'Blanco']) ('papel $c', () => tapV(t, find.byTooltip(c))),
         ('esta hoja', () => tapV(t, find.byKey(const Key('applySheet')))),
         ('todo el cuaderno', () => tapV(t, find.byKey(const Key('applyAll')))),
-        ('fondo polar', () => tapV(t, find.byKey(const Key('bg-polar')))),
+        ('fondo polar', () => pickBg(t, 'polar')),
         ('tamaño a5', () => tapV(t, find.byKey(const Key('size-a5')))),
       ]);
       await tapV(t, find.text('Cancelar'));
@@ -3263,7 +3273,7 @@ void main() {
     await start(t);
     await createNotebook(t, 'Fondos');
     await openMore(t, 'Estilo de hoja');
-    await tapV(t, find.byKey(const Key('bg-mm')));
+    await pickBg(t, 'mm');
     await tapV(t, find.byKey(const Key('applySheet')));
     await settle(t);
     await tapV(t, find.byKey(const Key('styleOk')));
@@ -3271,7 +3281,7 @@ void main() {
     expect(editor(t).doc.sheets[0].bg, 'mm');
 
     await openMore(t, 'Estilo de hoja');
-    await tapV(t, find.byKey(const Key('bg-axes')));
+    await pickBg(t, 'axes');
     await tapV(t, find.byKey(const Key('applySheet')));
     await settle(t);
     await tapV(t, find.byKey(const Key('spacing-7')));
@@ -3281,12 +3291,34 @@ void main() {
     expect([editor(t).doc.sheets[0].bg, editor(t).doc.sheets[0].spacing], ['axes', 7.0]);
   });
 
+  testWidgets('estilo de hoja: los fondos menos usados van en el desplegable "Más" y el diálogo no cambia de tamaño al elegirlos', (t) async {
+    await start(t);
+    await createNotebook(t, 'Desplegable');
+    await openMore(t, 'Estilo de hoja');
+    expect(find.byKey(const Key('bg-lined')), findsOneWidget);
+    expect(find.byKey(const Key('bgMore')), findsOneWidget);
+    expect(find.byKey(const Key('bg-iso')), findsNothing, reason: 'los menos usados están dentro del desplegable');
+    final antes = t.getSize(find.byType(AlertDialog));
+
+    await pickBg(t, 'iso');
+    await settle(t);
+    expect(t.widget<ChoiceChip>(find.byKey(const Key('bgMore'))).selected, isTrue);
+    expect(find.descendant(of: find.byKey(const Key('bgMore')), matching: find.text('Isométrico')), findsWidgets);
+    expect(t.getSize(find.byType(AlertDialog)), antes, reason: 'el chip mide siempre lo mismo');
+
+    await tapV(t, find.byKey(const Key('applySheet')));
+    await settle(t);
+    await tapV(t, find.byKey(const Key('styleOk')));
+    await settle(t, 800);
+    expect(editor(t).doc.sheets[0].bg, 'iso');
+  });
+
   testWidgets('fondos y plantillas nuevos: isométrico, hexagonal, polar, semilog, caligrafía, storyboard, tablatura y diario (issue #25)', (t) async {
     await start(t);
     await createNotebook(t, 'Fondos nuevos');
     for (final bg in ['iso', 'hex', 'polar', 'semilog', 'calli', 'storyboard', 'guitartab', 'daily']) {
       await openMore(t, 'Estilo de hoja');
-      await tapV(t, find.byKey(Key('bg-$bg')));
+      await pickBg(t, bg);
       await tapV(t, find.byKey(const Key('applySheet')));
       await settle(t);
       if (bg == 'iso' || bg == 'hex') {
@@ -3305,7 +3337,7 @@ void main() {
     await start(t);
     await createNotebook(t, 'Plantillas');
     await openMore(t, 'Estilo de hoja');
-    await tapV(t, find.byKey(const Key('bg-cornell')));
+    await pickBg(t, 'cornell');
     await tapV(t, find.byKey(const Key('applySheet')));
     await settle(t);
     await tapV(t, find.byKey(const Key('styleOk')));
@@ -3320,7 +3352,7 @@ void main() {
     await settle(t, 800);
     expect(find.text('Hoja nueva'), findsOneWidget);
     expect(find.byKey(const Key('applySheet')), findsNothing, reason: 'una hoja nueva no tiene "Aplicar a"');
-    await tapV(t, find.byKey(const Key('bg-staff')));
+    await pickBg(t, 'staff');
     await settle(t);
     await tapV(t, find.byKey(const Key('styleOk')));
     await settle(t, 900);

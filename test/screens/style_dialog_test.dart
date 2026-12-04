@@ -108,6 +108,43 @@ void main() {
       expect((r!.bg, r.paper, r.spacing, r.all), ('grid', '#fbf3e0', 7.0, true));
     });
 
+    testWidgets('los fondos y plantillas menos usados van en el desplegable "Más" y el chip muestra el elegido', (t) async {
+      final doc = NotebookDoc(Notebook.create('x'));
+      // la letra de prueba (Ahem) es mucho más ancha que la real: el menú con "Semilogarítmico" desborda (solo acá)
+      final prev = FlutterError.onError;
+      FlutterError.onError = (d) {
+        if (!d.exceptionAsString().contains('overflowed')) prev?.call(d);
+      };
+      addTearDown(() => FlutterError.onError = prev);
+      Size dialog() => t.getSize(find.byType(AlertDialog));
+      final r = await open(t, doc, () async {
+        expect(tester(t, 'bg-lined'), isTrue);
+        expect(tester(t, 'bgMore'), isTrue);
+        expect(tester(t, 'tplMore'), isTrue);
+        expect(tester(t, 'bg-iso'), isFalse);
+        expect(tester(t, 'bg-staff'), isFalse);
+        final antes = dialog();
+        await t.tap(find.byKey(const Key('bgMore')));
+        await t.pumpAndSettle();
+        await t.tap(find.byKey(const Key('bg-iso')));
+        await t.pumpAndSettle();
+        expect(t.widget<ChoiceChip>(find.byKey(const Key('bgMore'))).selected, isTrue);
+        // el texto visible va encima de los invisibles que fijan el ancho
+        expect((t.widget(find.descendant(of: find.byKey(const Key('bgMore')), matching: find.text('Isométrico')).last) as Text).data, 'Isométrico');
+        expect(dialog(), antes, reason: 'el diálogo no se reacomoda al elegir');
+        await t.tap(find.byKey(const Key('tplMore')));
+        await t.pumpAndSettle();
+        await t.tap(find.byKey(const Key('bg-staff')));
+        await t.pumpAndSettle();
+        expect(t.widget<ChoiceChip>(find.byKey(const Key('bgMore'))).selected, isFalse);
+        expect(t.widget<ChoiceChip>(find.byKey(const Key('tplMore'))).selected, isTrue);
+        expect(dialog(), antes);
+        await t.tap(find.byKey(const Key('styleOk')));
+        await t.pumpAndSettle();
+      });
+      expect(r!.bg, 'staff');
+    });
+
     testWidgets('elegir el tamaño A3 lo devuelve', (t) async {
       final doc = NotebookDoc(Notebook.create('x'));
       final r = await open(t, doc, () async {

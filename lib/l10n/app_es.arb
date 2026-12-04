@@ -1499,6 +1499,10 @@
   "@styleSize": {
     "description": "Style dialog section: paper size"
   },
+  "styleMore": "Más",
+  "@styleMore": {
+    "description": "Chip que abre el desplegable con el resto de fondos o plantillas en Estilo de hoja"
+  },
   "styleBackground": "Fondo",
   "@styleBackground": {
     "description": "Style dialog section: paper background"

@@ -1893,6 +1893,12 @@ abstract class L {
   /// **'Tamaño'**
   String get styleSize;
 
+  /// Chip que abre el desplegable con el resto de fondos o plantillas en Estilo de hoja
+  ///
+  /// In es, this message translates to:
+  /// **'Más'**
+  String get styleMore;
+
   /// Style dialog section: paper background
   ///
   /// In es, this message translates to:

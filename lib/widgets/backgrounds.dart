@@ -3,6 +3,10 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import '../l10n/l10n.dart';
 
+/// Los que se ven siempre en Estilo de hoja; el resto va en "Más".
+const kMainBackgrounds = {'lined', 'grid', 'dots', 'blank'};
+const kMainTemplates = {'cornell', 'todo', 'weekly'};
+
 /// Fondos de hoja: valor guardado, ícono y nombre.
 final backgrounds = <(String, IconData, String Function(L))>[
   ('lined', Symbols.format_align_justify, (L l) => l.paperLined),

@@ -307,6 +307,10 @@
   "paperColorGreen": "Verde",
   "styleDeleteTemplate": "Excluir o modelo «{name}»?",
   "styleSize": "Tamanho",
+  "styleMore": "Mais",
+  "@styleMore": {
+    "description": "Chip que abre el desplegable con el resto de fondos o plantillas en Estilo de hoja"
+  },
   "styleBackground": "Fundo",
   "styleTemplates": "Modelos",
   "styleMyTemplates": "Meus modelos",

@@ -1086,6 +1086,9 @@ class LPt extends L {
   String get styleSize => 'Tamanho';
 
   @override
+  String get styleMore => 'Mais';
+
+  @override
   String get styleBackground => 'Fundo';
 
   @override

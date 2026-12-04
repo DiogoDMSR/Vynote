@@ -1083,6 +1083,9 @@ class LEs extends L {
   String get styleSize => 'Tamaño';
 
   @override
+  String get styleMore => 'Más';
+
+  @override
   String get styleBackground => 'Fondo';
 
   @override

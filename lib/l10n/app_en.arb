@@ -307,6 +307,10 @@
   "paperColorGreen": "Green",
   "styleDeleteTemplate": "Delete the template «{name}»?",
   "styleSize": "Size",
+  "styleMore": "More",
+  "@styleMore": {
+    "description": "Chip que abre el desplegable con el resto de fondos o plantillas en Estilo de hoja"
+  },
   "styleBackground": "Background",
   "styleTemplates": "Templates",
   "styleMyTemplates": "My templates",

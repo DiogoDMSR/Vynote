@@ -1080,6 +1080,9 @@ class LEn extends L {
   String get styleSize => 'Size';
 
   @override
+  String get styleMore => 'More';
+
+  @override
   String get styleBackground => 'Background';
 
   @override
