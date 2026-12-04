@@ -282,7 +282,11 @@ class _LibraryState extends State<Library> with WidgetsBindingObserver {
       await sync.whenIdle();
       await _reloadAfterSync();
       final again = index?.notebooks.where((n) => n.id == nb.id).firstOrNull;
-      if (mounted && again != null) return _open(again, askedPin: true);
+      if (mounted && again != null) {
+        // vuelve a la misma hoja que se estaba viendo (el índice que bajó de la nube trae la última hoja del otro dispositivo)
+        if (again.activeSection.id == nb.activeSection.id) again.last = nb.last;
+        return _open(again, askedPin: true);
+      }
       if (!mounted) return;
     }
     unawaited(sync.syncNow());

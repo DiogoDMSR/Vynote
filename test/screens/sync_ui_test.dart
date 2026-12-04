@@ -1,8 +1,11 @@
 import 'dart:io';
 
 import 'package:apuntes/app.dart';
+import 'package:apuntes/data/sheet_codec.dart';
 import 'package:apuntes/data/storage.dart';
 import 'package:apuntes/domain/domain.dart';
+import 'package:apuntes/editor/page_editor.dart';
+import 'package:apuntes/screens/notebook/notebook_screen.dart';
 import 'package:apuntes/sync/fake_backend.dart';
 import 'package:apuntes/sync/fake_remote_store.dart';
 import 'package:apuntes/sync/sync_engine.dart';
@@ -104,7 +107,9 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('cuaderno abierto: un cambio de otro dispositivo avisa y "Actualizar" lo baja', (t) async {
+  /// Prepara un cuaderno abierto en esta tablet y otra tablet ("otro") que ya subió su versión de la hoja. Devuelve lo necesario
+  /// para provocar el cambio remoto después de abrir.
+  Future<({FakeRemoteStore r, FakeBackend b, Storage mine, Storage s2})> twoDevices(WidgetTester t) async {
     final r = FakeRemoteStore();
     final b = FakeBackend(r);
     await b.signIn();
@@ -116,17 +121,25 @@ void main() {
     await t.runAsync(() async {
       await mine.init();
       await SyncEngine(mine, r, account: b.account).sync();
-      // el otro dispositivo baja el cuaderno, escribe algo y lo sube
+      // el otro dispositivo baja el cuaderno
       await s2.init();
       await SyncEngine(s2, r, account: 'otro').sync();
-      final idx2 = await s2.loadIndex();
-      final d2 = await s2.loadNotebook(idx2.notebooks.first);
-      d2.texts['t'] = TextBlock('t', 90, 44, 800, 'escrito en la otra tablet');
-      d2.markDirtyAt(44);
-      await s2.saveNotebook(d2);
-      await s2.saveIndex(idx2);
     });
+    return (r: r, b: b, mine: mine, s2: s2);
+  }
 
+  /// El otro dispositivo escribe [text] en la primera hoja y lo sube.
+  Future<void> otherWrites(WidgetTester t, Storage s2, FakeRemoteStore r, String text) => t.runAsync(() async {
+        final idx2 = await s2.loadIndex();
+        final d2 = await s2.loadNotebook(idx2.notebooks.first);
+        d2.texts['t'] = TextBlock('t', 90, 44, 800, text);
+        d2.markDirtyAt(44);
+        await s2.saveNotebook(d2);
+        await s2.saveIndex(idx2);
+        await SyncEngine(s2, r, account: 'otro').sync();
+      }) as Future<void>;
+
+  Future<void> openUno(WidgetTester t, FakeBackend b) async {
     t.view.physicalSize = const Size(1600, 1000);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -135,25 +148,61 @@ void main() {
     await settle(t, 800);
     await t.tap(find.byKey(const Key('nb-Uno')));
     await until(t, () => find.byKey(const Key('nbTitle')).evaluate().isNotEmpty);
+  }
+
+  Future<List<String>> textsOf(WidgetTester t, Storage mine) async => (await t.runAsync(() async {
+        final nb = (await mine.loadIndex()).notebooks.first;
+        return [for (final m in nb.allSheets) for (final x in await mine.readSheetTexts(nb, m)) x.text];
+      }))!;
+
+  testWidgets('cuaderno abierto: un cambio de otro dispositivo se aplica en vivo, sin aviso y sin salir', (t) async {
+    final d = await twoDevices(t);
+    await openUno(t, d.b);
     expect(find.byKey(const Key('syncIndicator')), findsWidgets, reason: 'también en el editor');
-    // la otra tablet sube su cambio DESPUÉS de abrir: no se baja encima; aparece el aviso
-    await t.runAsync(() => SyncEngine(s2, r, account: 'otro').sync());
+    await otherWrites(t, d.s2, d.r, 'escrito en la otra tablet');
+    // la pasada de la sincronización aplica la hoja sin cerrar el cuaderno
+    for (var i = 0; i < 40 && !(await textsOf(t, d.mine)).contains('escrito en la otra tablet'); i++) {
+      await settle(t, 200);
+    }
+    expect(await textsOf(t, d.mine), ['escrito en la otra tablet']);
+    expect(find.byKey(const Key('nbTitle')), findsOneWidget, reason: 'el cuaderno sigue abierto');
+    expect(find.byKey(const Key('remoteBanner')), findsNothing);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('cuaderno abierto: un cambio que no se puede aplicar avisa y "Actualizar" lo baja y vuelve al cuaderno', (t) async {
+    final d = await twoDevices(t);
+    await openUno(t, d.b);
+    // en esta tablet la hoja cambió en disco por otro lado (como si el guardado ya la hubiera escrito) y el editor no lo sabe:
+    // la misma hoja cambia en los dos lados, no se puede aplicar en vivo
+    await t.runAsync(() async {
+      final nb = (await d.mine.loadIndex()).notebooks.first;
+      final f = d.mine.sheetFile(nb.id, nb.sheets.first.id);
+      await f.writeAsBytes(encodeSheet(SheetContent(texts: [TextBlock('l', 90, 44, 800, 'escrito acá')])));
+    });
+    await otherWrites(t, d.s2, d.r, 'escrito en la otra tablet');
     await until(t, () => find.byKey(const Key('remoteBanner')).evaluate().isNotEmpty);
     expect(find.text('Hay cambios de otro dispositivo'), findsOneWidget);
-    final before = await t.runAsync(() async {
-      final nbs = (await mine.loadIndex()).notebooks;
-      return [for (final x in await mine.readSheetTexts(nbs.first, nbs.first.sheets[0])) x.text];
-    });
-    expect(before, isEmpty, reason: 'el cuaderno abierto no se tocó');
+    expect(await textsOf(t, d.mine), ['escrito acá'], reason: 'el cuaderno abierto no se tocó');
+    t.state<PageEditorState>(find.byType(PageEditor)).scrollToSheet(1, animate: false); // se estaba viendo la 2ª hoja
+    await settle(t, 300);
+    expect(t.state<NotebookScreenState>(find.byType(NotebookScreen)).sheetNotifier.value, 1);
     await t.tap(find.byKey(const Key('remoteRefresh')));
-    await until(t, () => find.byKey(const Key('remoteBanner')).evaluate().isEmpty && find.byKey(const Key('nbTitle')).evaluate().isNotEmpty);
+    // cierra, sincroniza y reabre el mismo cuaderno: no queda en la lista
+    for (var i = 0; i < 60 && find.byKey(const Key('remoteBanner')).evaluate().isNotEmpty; i++) {
+      await settle(t, 100);
+    }
+    await until(t, () => find.byKey(const Key('nbTitle')).evaluate().isNotEmpty);
     await settle(t, 800);
+    expect(find.byKey(const Key('nbTitle')), findsOneWidget, reason: 'volvió al cuaderno, no a la lista');
+    await until(t, () => find.byType(PageEditor).evaluate().isNotEmpty); // el documento terminó de cargar
+    await settle(t, 300);
+    expect(t.state<NotebookScreenState>(find.byType(NotebookScreen)).sheetNotifier.value, 1, reason: 'en la misma hoja');
     expect(find.byKey(const Key('remoteBanner')), findsNothing);
-    final after = await t.runAsync(() async {
-      final nb2 = (await mine.loadIndex()).notebooks.first;
-      return [for (final x in await mine.readSheetTexts(nb2, nb2.sheets[0])) x.text];
-    });
-    expect(after, ['escrito en la otra tablet']);
+    final texts = await textsOf(t, d.mine);
+    expect(texts, containsAll(['escrito acá', 'escrito en la otra tablet']));
+    final names = (await t.runAsync(() async => [for (final m in (await d.mine.loadIndex()).notebooks.first.allSheets) m.title]))!;
+    expect(names.any((x) => x.contains('(conflicto)')), isTrue);
     expect(t.takeException(), isNull);
   });
 
