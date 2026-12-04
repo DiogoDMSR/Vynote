@@ -906,16 +906,32 @@ class Storage {
   /// El md5 del archivo [f] (null si no existe): el mismo que usa la sincronización.
   Future<String?> _fileMd5(File f) async => await f.exists() ? _hash(await f.readAsBytes()) : null;
 
-  /// El md5 del `notebook.json` de [nbId] en disco (null si no existe).
-  Future<String?> notebookJsonMd5(String nbId) => _fileMd5(_nbFile(nbId));
+  /// El md5 del `notebook.json` de [nbId] en disco (null si no existe). Sincrónico: se usa en el mismo turno en que se aplica
+  /// algo a la memoria, sin que nada se cuele en el medio.
+  String? notebookJsonMd5Sync(String nbId) {
+    final f = _nbFile(nbId);
+    return f.existsSync() ? _hash(f.readAsBytesSync()) : null;
+  }
 
-  /// El md5 del archivo de la hoja [sheetId] en disco (null si no existe).
-  Future<String?> sheetFileMd5(String nbId, String sheetId) => _fileMd5(sheetFile(nbId, sheetId));
+  /// Hay un guardado de [nbId] en curso.
+  bool isSaving(String nbId) => _queues[nbId]?.running != null;
 
-  /// En memoria hay datos del cuaderno (orden, títulos, secciones...) que todavía no están en su notebook.json.
+  /// En memoria hay datos del cuaderno (orden, títulos, secciones...) que todavía no están en su notebook.json. La última
+  /// hoja vista de cada sección (`last`) no cuenta: cambia con cada scroll y no es un cambio que haya que guardar.
   bool hasUnsavedMeta(NotebookDoc doc) {
     final st = _disk[doc.nb.id];
-    return st == null || jsonEncode(_diskJson(doc.nb)) != st.meta;
+    if (st == null) return true;
+    String key(Object? j) {
+      final m = Map<String, dynamic>.of(j as Map<String, dynamic>);
+      m['sections'] = [for (final s in (m['sections'] as List? ?? const [])) Map<String, dynamic>.of(s as Map<String, dynamic>)..remove('last')];
+      return jsonEncode(m);
+    }
+
+    try {
+      return key(_diskJson(doc.nb)) != key(jsonDecode(st.meta));
+    } catch (_) {
+      return true;
+    }
   }
 
   /// Reemplaza el contenido de la hoja [sheetId] de [doc] (abierto) por [bytes] (un `.sheet` válido). Solo si el archivo en
@@ -926,7 +942,7 @@ class Storage {
   Future<bool> replaceSheetLive(NotebookDoc doc, String sheetId, Uint8List bytes, String expectDiskMd5,
       {bool Function(String id)? canUnload}) async {
     final nb = doc.nb;
-    if (doc.indexOfSheet(sheetId) < 0) return false;
+    if (!nb.allSheets.any((m) => m.id == sheetId)) return false; // (una hoja de otra sección no está en [doc]: solo su archivo)
     await _idle(nb.id);
     final f = sheetFile(nb.id, sheetId);
     if (await _fileMd5(f) != expectDiskMd5) return false;
@@ -972,17 +988,19 @@ class Storage {
   }
 
   /// Después de aplicar en memoria un notebook.json de la nube: lo escribe tal cual ([bytes]: así su md5 en disco es el de la
-  /// base de la sincronización y no hay ida y vuelta) y deja anotado que lo que hay en memoria es lo guardado.
-  Future<void> adoptNotebookJsonLive(NotebookDoc doc, Uint8List bytes) async {
+  /// base de la sincronización y no hay ida y vuelta) y deja anotado que lo que hay en memoria es lo guardado. Se llama en el
+  /// mismo turno en que se aplicó a la memoria (sin await antes): la escritura queda encolada antes que cualquier guardado
+  /// posterior, que además lleva la estructura nueva. Quien llama se asegura de que no haya un guardado en curso ([isSaving]).
+  Future<void> adoptNotebookJsonLive(NotebookDoc doc, Uint8List bytes) {
     final nb = doc.nb;
-    await _idle(nb.id);
-    await _writeBytes(_nbFile(nb.id), bytes);
+    final write = _writeBytes(_nbFile(nb.id), bytes);
     final st = _disk[nb.id];
     if (st != null) {
       st.meta = jsonEncode(_diskJson(nb));
       st.onDisk = {for (final m in nb.allSheets) m.id};
     }
     _metaDone[nb.id] = jsonEncode(_metaOf(nb));
+    return write;
   }
 
   /// Saca las carpetas vacías de un cuaderno al que la sincronización le borró todos los archivos.

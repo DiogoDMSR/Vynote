@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../data/storage.dart';
 import 'encrypted_remote_store.dart';
+import 'live_notebook.dart';
 import 'remote_store.dart';
 import 'sync_backend.dart';
 import 'sync_crypto.dart';
@@ -25,12 +26,14 @@ enum SyncStatus { off, synced, syncing, pending, offline, error }
 ///  - poco después de guardar: [notifySaved] (lo llama la `Storage` al terminar un guardado) espera [debounce] desde el
 ///    último guardado, pero nunca más de [maxWait] desde el primero si se sigue escribiendo sin parar;
 ///  - cada [pollInterval] con la app en primer plano (una sola consulta barata a la API de cambios; si no hay nada nuevo
-///    no se baja nada). En segundo plano NO hay consultas periódicas;
+///    no se baja nada), y cada [openPollInterval] mientras haya algún cuaderno abierto en el editor (así lo que cambia otro
+///    dispositivo se ve casi en vivo). En segundo plano NO hay consultas periódicas;
 ///  - al cerrar un cuaderno y con "Sincronizar ahora" (la biblioteca llama a [syncNow]).
 /// NUNCA corren dos pasadas a la vez: un pedido que llega mientras corre una marca [_again] y se hace UNA pasada más al
 /// terminar. Si una pasada falla (sin red, error del servidor) se espera con retroceso (backoff) 30 s, 1 min, 2 min…
 /// hasta 10 min antes de reintentar; volver a primer plano o "Sincronizar ahora" lo reinician.
-/// Los cuadernos abiertos en el editor ([busyNotebooks]) los maneja el motor: solo sube, no escribe encima.
+/// Los cuadernos abiertos en el editor ([busyNotebooks]) los maneja el motor: sube lo suyo y solo aplica lo de la nube a través
+/// del editor ([attachLive]) cuando es seguro; el resto queda esperando (ver [SyncEngine]).
 ///
 /// SEGUNDO PLANO (Android): una tarea de WorkManager sincroniza cada 15 min con la app cerrada (background_sync.dart).
 /// Para no pisarse con ella, si hay [lock] cada pasada lo toma antes de empezar (si lo tiene la de fondo, espera
@@ -42,6 +45,7 @@ class SyncController extends ChangeNotifier {
     required this.store,
     required this.backend,
     this.pollInterval = const Duration(seconds: 45),
+    this.openPollInterval = const Duration(seconds: 10),
     this.debounce = const Duration(seconds: 5),
     this.maxWait = const Duration(seconds: 30),
     this.backoffBase = const Duration(seconds: 30),
@@ -51,7 +55,7 @@ class SyncController extends ChangeNotifier {
   });
   final Storage store;
   final SyncBackend backend;
-  final Duration pollInterval, debounce, maxWait, backoffBase, backoffMax, lockRetry;
+  final Duration pollInterval, openPollInterval, debounce, maxWait, backoffBase, backoffMax, lockRetry;
 
   /// Candado y marcas con la tarea de fondo (se arman cuando ya se conoce la carpeta de datos).
   SyncLock? lock;
@@ -99,6 +103,21 @@ class SyncController extends ChangeNotifier {
 
   /// Ids de los cuadernos abiertos en el editor (el motor solo sube lo suyo, no les escribe).
   Set<String> Function() busyNotebooks = () => const {};
+
+  // los editores abiertos que aceptan cambios de la nube en vivo (por id de cuaderno)
+  final _live = <String, LiveNotebook>{};
+
+  /// Un cuaderno se abrió en el editor y acepta cambios de la nube en vivo. Pasa a consultarse cada [openPollInterval].
+  void attachLive(LiveNotebook l) {
+    _live[l.id] = l;
+    _startPolling();
+  }
+
+  /// El cuaderno [id] se cerró. Con [only], solo si el registrado es ese (un editor nuevo del mismo cuaderno ya pudo anotarse).
+  void detachLive(String id, {LiveNotebook? only}) {
+    if (only != null && !identical(_live[id], only)) return;
+    _live.remove(id);
+  }
 
   /// Se llama al terminar una pasada que cambió algo en el disco de acá (por ejemplo para releer el índice).
   void Function(SyncReport report)? onSynced;
@@ -201,9 +220,20 @@ class SyncController extends ChangeNotifier {
     _pollT?.cancel();
     _pollT = null;
     if (_session == null || !_foreground) return;
-    _pollT = Timer.periodic(pollInterval, (_) {
+    _schedulePoll();
+  }
+
+  /// Programa la próxima consulta: corta ([openPollInterval]) si hay algún cuaderno abierto, larga ([pollInterval]) si no.
+  /// Se reprograma en cada tick, así el intervalo sigue a lo que esté abierto.
+  void _schedulePoll() {
+    _pollT?.cancel();
+    final open = _live.isNotEmpty || busyNotebooks().isNotEmpty;
+    _pollT = Timer(open ? openPollInterval : pollInterval, () {
+      _pollT = null;
+      if (_session == null || !_foreground || _disposed) return;
       unawaited(marks?.beatForeground());
       if (_retryT == null) _request(); // en retroceso se espera al reintento programado
+      _schedulePoll();
     });
   }
 
@@ -430,7 +460,7 @@ class SyncController extends ChangeNotifier {
     for (var tries = 0;; tries++) {
       try {
         final remote = await (crypto?.wrap(s.store) ?? Future.value(s.store));
-        final rep = await SyncEngine(store, remote, busy: busyNotebooks, account: s.account).sync();
+        final rep = await SyncEngine(store, remote, busy: busyNotebooks, account: s.account, live: (id) => _live[id]).sync();
         conflictCount = (await SyncState.load(store)).conflictCount;
         return rep;
       } on VaultChangedException {
