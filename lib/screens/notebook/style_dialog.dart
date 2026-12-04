@@ -99,13 +99,21 @@ Future<StyleChoice?> showStyleDialog(BuildContext context, NotebookDoc doc,
             avatar: sel != null ? Icon(sel.$2, size: 18, weight: 300) : const Icon(Symbols.more_horiz, size: 18, weight: 300),
             showCheckmark: false,
             selected: sel != null,
-            // el texto mide siempre lo mismo (el del nombre más largo): el diálogo no se reacomoda al elegir
+            // el texto mide siempre lo mismo (el del nombre más largo): el diálogo no se reacomoda al elegir;
+            // en pantallas angostas se achica hasta lo que entra y corta con "…"
             label: Row(mainAxisSize: MainAxisSize.min, children: [
-              Stack(children: [
-                for (final t in [l.styleMore, for (final r in rest) r.$3(l)])
-                  Visibility(visible: false, maintainSize: true, maintainAnimation: true, maintainState: true, child: Text(t)),
-                Text(sel != null ? sel.$3(l) : l.styleMore),
-              ]),
+              Flexible(
+                child: Stack(children: [
+                  for (final t in [l.styleMore, for (final r in rest) r.$3(l)])
+                    Visibility(
+                        visible: false,
+                        maintainSize: true,
+                        maintainAnimation: true,
+                        maintainState: true,
+                        child: Text(t, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis)),
+                  Text(sel != null ? sel.$3(l) : l.styleMore, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis),
+                ]),
+              ),
               const Icon(Symbols.arrow_drop_down, size: 18),
             ]),
             onSelected: (_) => open(),
