@@ -233,6 +233,33 @@ void main() {
     expect(nombres[1], isNot(nombres[0]), reason: 'dos creados en el mismo minuto no se llaman igual');
   });
 
+  testWidgets('cuaderno: se renombra desde adentro, tocando el título y desde el menú ⋮, y la biblioteca lo muestra', (t) async {
+    await start(t);
+    await createNotebook(t, 'Original');
+    expect((t.widget(find.byKey(const Key('nbTitle'))) as Text).data, 'Original');
+
+    // tocando el título
+    await tapV(t, find.byKey(const Key('nbTitleTap')));
+    await settle(t);
+    await t.enterText(find.byKey(const Key('askText')), 'Desde el título');
+    await t.tap(find.byKey(const Key('askOk')));
+    await settle(t, 600);
+    expect((t.widget(find.byKey(const Key('nbTitle'))) as Text).data, 'Desde el título');
+
+    // desde el menú ⋮
+    await tapMoreIcon(t, 'rename');
+    await t.enterText(find.byKey(const Key('askText')), 'Desde el menú');
+    await t.tap(find.byKey(const Key('askOk')));
+    await settle(t, 600);
+    expect((t.widget(find.byKey(const Key('nbTitle'))) as Text).data, 'Desde el menú');
+
+    // volver: la biblioteca ya muestra el nombre nuevo
+    await t.tap(find.byKey(const Key('back')));
+    await settle(t, 1200);
+    expect(find.byKey(const Key('nb-Desde el menú')), findsOneWidget);
+    expect(find.byKey(const Key('nb-Original')), findsNothing);
+  });
+
   testWidgets('modo lectura: el lápiz no dibuja', (t) async {
     await start(t);
     await createNotebook(t, 'Lectura');
