@@ -44,6 +44,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart' hide testWidgets;
 import 'package:image/image.dart' as pimg;
 import 'package:integration_test/integration_test.dart';
+import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart' show PdfColor;
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -93,6 +94,16 @@ void main() {
     for (var i = 0; i < ms ~/ 50; i++) {
       await t.pump(const Duration(milliseconds: 50));
     }
+  }
+
+  /// Elige un fondo o plantilla en Estilo de hoja: si no es de los que se ven siempre, abre antes el desplegable "Más".
+  Future<void> pickBg(WidgetTester t, String v) async {
+    if (find.byKey(Key('bg-$v')).evaluate().isEmpty) {
+      await tapV(t, find.byKey(Key(templates.any((x) => x.$1 == v) ? 'tplMore' : 'bgMore')));
+      await settle(t, 300);
+    }
+    await tapV(t, find.byKey(Key('bg-$v')));
+    await settle(t, 200);
   }
 
   /// En la PC, la pantalla de la tablet como se usa: horizontal y con la letra del sistema al 110 % (en Android, nada).
@@ -213,16 +224,50 @@ void main() {
     expect((await s.loadNotebook(nb)).strokes.length, 1, reason: 'el trazo quedó guardado en disco');
   });
 
-  testWidgets('biblioteca: crear cuaderno sin nombre entra igual con "Cuaderno sin título" (y numera el siguiente)', (t) async {
+  testWidgets('biblioteca: crear cuaderno sin nombre entra igual con "Mi cuaderno <fecha y hora>" (y no repite nombre)', (t) async {
     await start(t);
-    for (final (field, expected) in [('', 'Cuaderno sin título'), ('   ', 'Cuaderno sin título 2')]) {
+    final hoy = DateFormat('dd/MM/yyyy').format(DateTime.now());
+    final nombres = <String>[];
+    for (final field in ['', '   ']) {
       await createNotebook(t, field);
       expect(find.byType(PageEditor), findsOneWidget, reason: 'entró al cuaderno');
-      expect((t.widget(find.byKey(const Key('nbTitle'))) as Text).data, expected);
+      final name = (t.widget(find.byKey(const Key('nbTitle'))) as Text).data!;
+      expect(name, startsWith('Mi cuaderno '));
+      // la fecha de hoy (si la prueba cruza la medianoche entre los dos, no se comprueba)
+      if (name.contains(hoy)) expect(name, matches(RegExp(r'^Mi cuaderno \d\d/\d\d/\d{4} \d\d:\d\d( 2)?$')));
+      nombres.add(name);
       await t.tap(find.byKey(const Key('back')));
       await settle(t, 1200);
-      expect(find.byKey(Key('nb-$expected')), findsOneWidget);
+      expect(find.byKey(Key('nb-$name')), findsOneWidget);
     }
+    expect(nombres[1], isNot(nombres[0]), reason: 'dos creados en el mismo minuto no se llaman igual');
+  });
+
+  testWidgets('cuaderno: se renombra desde adentro, tocando el título y desde el menú ⋮, y la biblioteca lo muestra', (t) async {
+    await start(t);
+    await createNotebook(t, 'Original');
+    expect((t.widget(find.byKey(const Key('nbTitle'))) as Text).data, 'Original');
+
+    // tocando el título
+    await tapV(t, find.byKey(const Key('nbTitleTap')));
+    await settle(t);
+    await t.enterText(find.byKey(const Key('askText')), 'Desde el título');
+    await t.tap(find.byKey(const Key('askOk')));
+    await settle(t, 600);
+    expect((t.widget(find.byKey(const Key('nbTitle'))) as Text).data, 'Desde el título');
+
+    // desde el menú ⋮
+    await tapMoreIcon(t, 'rename');
+    await t.enterText(find.byKey(const Key('askText')), 'Desde el menú');
+    await t.tap(find.byKey(const Key('askOk')));
+    await settle(t, 600);
+    expect((t.widget(find.byKey(const Key('nbTitle'))) as Text).data, 'Desde el menú');
+
+    // volver: la biblioteca ya muestra el nombre nuevo
+    await t.tap(find.byKey(const Key('back')));
+    await settle(t, 1200);
+    expect(find.byKey(const Key('nb-Desde el menú')), findsOneWidget);
+    expect(find.byKey(const Key('nb-Original')), findsNothing);
   });
 
   testWidgets('modo lectura: el lápiz no dibuja', (t) async {
@@ -943,18 +988,18 @@ void main() {
       final bgs = [for (final (v, _, _) in backgrounds) v, for (final (v, _, _) in templates) v];
       await fixed('estilo de hoja ($orient)', dlg, [
         for (final v in ['lined', 'polar', 'grid', 'blank', 'dots', 'cornell', 'staff', 'todo', 'mm', 'lined'])
-          ('fondo $v', () => tapV(t, find.byKey(Key('bg-$v')))),
-        for (final v in bgs) ('fondo $v', () => tapV(t, find.byKey(Key('bg-$v')))),
+          ('fondo $v', () => pickBg(t, v)),
+        for (final v in bgs) ('fondo $v', () => pickBg(t, v)),
         for (final sz in ['a5', 'a3', 'a4']) ('tamaño $sz', () => tapV(t, find.byKey(Key('size-$sz')))),
-        ('fondo grid', () => tapV(t, find.byKey(const Key('bg-grid')))),
+        ('fondo grid', () => pickBg(t, 'grid')),
         ('espaciado 7', () => tapV(t, find.byKey(const Key('spacing-7')))),
         ('espaciado 5', () => tapV(t, find.byKey(const Key('spacing-5')))),
-        ('fondo lined', () => tapV(t, find.byKey(const Key('bg-lined')))),
+        ('fondo lined', () => pickBg(t, 'lined')),
         ('espaciado 10', () => tapV(t, find.byKey(const Key('spacing-10')))),
         for (final c in ['Crema', 'Celeste', 'Blanco']) ('papel $c', () => tapV(t, find.byTooltip(c))),
         ('esta hoja', () => tapV(t, find.byKey(const Key('applySheet')))),
         ('todo el cuaderno', () => tapV(t, find.byKey(const Key('applyAll')))),
-        ('fondo polar', () => tapV(t, find.byKey(const Key('bg-polar')))),
+        ('fondo polar', () => pickBg(t, 'polar')),
         ('tamaño a5', () => tapV(t, find.byKey(const Key('size-a5')))),
       ]);
       await tapV(t, find.text('Cancelar'));
@@ -3228,7 +3273,7 @@ void main() {
     await start(t);
     await createNotebook(t, 'Fondos');
     await openMore(t, 'Estilo de hoja');
-    await tapV(t, find.byKey(const Key('bg-mm')));
+    await pickBg(t, 'mm');
     await tapV(t, find.byKey(const Key('applySheet')));
     await settle(t);
     await tapV(t, find.byKey(const Key('styleOk')));
@@ -3236,7 +3281,7 @@ void main() {
     expect(editor(t).doc.sheets[0].bg, 'mm');
 
     await openMore(t, 'Estilo de hoja');
-    await tapV(t, find.byKey(const Key('bg-axes')));
+    await pickBg(t, 'axes');
     await tapV(t, find.byKey(const Key('applySheet')));
     await settle(t);
     await tapV(t, find.byKey(const Key('spacing-7')));
@@ -3246,12 +3291,34 @@ void main() {
     expect([editor(t).doc.sheets[0].bg, editor(t).doc.sheets[0].spacing], ['axes', 7.0]);
   });
 
+  testWidgets('estilo de hoja: los fondos menos usados van en el desplegable "Más" y el diálogo no cambia de tamaño al elegirlos', (t) async {
+    await start(t);
+    await createNotebook(t, 'Desplegable');
+    await openMore(t, 'Estilo de hoja');
+    expect(find.byKey(const Key('bg-lined')), findsOneWidget);
+    expect(find.byKey(const Key('bgMore')), findsOneWidget);
+    expect(find.byKey(const Key('bg-iso')), findsNothing, reason: 'los menos usados están dentro del desplegable');
+    final antes = t.getSize(find.byType(AlertDialog));
+
+    await pickBg(t, 'iso');
+    await settle(t);
+    expect(t.widget<ChoiceChip>(find.byKey(const Key('bgMore'))).selected, isTrue);
+    expect(find.descendant(of: find.byKey(const Key('bgMore')), matching: find.text('Isométrico')), findsWidgets);
+    expect(t.getSize(find.byType(AlertDialog)), antes, reason: 'el chip mide siempre lo mismo');
+
+    await tapV(t, find.byKey(const Key('applySheet')));
+    await settle(t);
+    await tapV(t, find.byKey(const Key('styleOk')));
+    await settle(t, 800);
+    expect(editor(t).doc.sheets[0].bg, 'iso');
+  });
+
   testWidgets('fondos y plantillas nuevos: isométrico, hexagonal, polar, semilog, caligrafía, storyboard, tablatura y diario (issue #25)', (t) async {
     await start(t);
     await createNotebook(t, 'Fondos nuevos');
     for (final bg in ['iso', 'hex', 'polar', 'semilog', 'calli', 'storyboard', 'guitartab', 'daily']) {
       await openMore(t, 'Estilo de hoja');
-      await tapV(t, find.byKey(Key('bg-$bg')));
+      await pickBg(t, bg);
       await tapV(t, find.byKey(const Key('applySheet')));
       await settle(t);
       if (bg == 'iso' || bg == 'hex') {
@@ -3270,7 +3337,7 @@ void main() {
     await start(t);
     await createNotebook(t, 'Plantillas');
     await openMore(t, 'Estilo de hoja');
-    await tapV(t, find.byKey(const Key('bg-cornell')));
+    await pickBg(t, 'cornell');
     await tapV(t, find.byKey(const Key('applySheet')));
     await settle(t);
     await tapV(t, find.byKey(const Key('styleOk')));
@@ -3285,7 +3352,7 @@ void main() {
     await settle(t, 800);
     expect(find.text('Hoja nueva'), findsOneWidget);
     expect(find.byKey(const Key('applySheet')), findsNothing, reason: 'una hoja nueva no tiene "Aplicar a"');
-    await tapV(t, find.byKey(const Key('bg-staff')));
+    await pickBg(t, 'staff');
     await settle(t);
     await tapV(t, find.byKey(const Key('styleOk')));
     await settle(t, 900);

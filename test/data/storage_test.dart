@@ -14,7 +14,10 @@ void main() {
     store = Storage(root: root);
     await store.init();
   });
-  tearDown(() => root.delete(recursive: true));
+  tearDown(() async {
+    await Storage.settleWrites(); // escrituras en segundo plano de saveIndex
+    await root.delete(recursive: true);
+  });
 
   /// Cuaderno de [n] hojas con un trazo y un texto en cada una.
   NotebookDoc sample(int n, {String name = 'Física'}) {

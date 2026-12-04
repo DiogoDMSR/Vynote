@@ -21,7 +21,10 @@ void main() {
     store = Storage(root: root);
     await store.init();
   });
-  tearDown(() => root.delete(recursive: true));
+  tearDown(() async {
+    await Storage.settleWrites(); // escrituras en segundo plano de saveIndex
+    await root.delete(recursive: true);
+  });
 
   File nbJson(Notebook nb) => File('${store.nbDir(nb.id).path}/notebook.json');
   Map readJson(Notebook nb) => jsonDecode(nbJson(nb).readAsStringSync()) as Map;

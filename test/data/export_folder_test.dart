@@ -92,6 +92,8 @@ void main() {
       await store.saveIndex(idx);
     });
     tearDown(() async {
+      // saveIndex deja copiando los datos a cada notebook.json en segundo plano: borrar antes de que termine falla
+      await Storage.settleWrites();
       await root.delete(recursive: true);
       await tmp.delete(recursive: true);
     });

@@ -172,10 +172,9 @@ class LPt extends L {
   String get shortcutsSheet => 'Na página';
 
   @override
-  String get newNotebookHint => 'Ex.: Análise II';
-
-  @override
-  String get newNotebookDefaultName => 'Caderno sem título';
+  String newNotebookAutoName(String date) {
+    return 'Meu caderno $date';
+  }
 
   @override
   String get newNotebookTitle => 'Novo caderno';
@@ -1085,6 +1084,9 @@ class LPt extends L {
 
   @override
   String get styleSize => 'Tamanho';
+
+  @override
+  String get styleMore => 'Mais';
 
   @override
   String get styleBackground => 'Fundo';

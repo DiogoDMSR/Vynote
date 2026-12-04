@@ -49,6 +49,7 @@ Future<String?> showMoreMenu(BuildContext context, Offset at, Notebook nb, {({bo
           const PopupMenuDivider(),
         ],
         PopupMenuItem(value: 'search', child: MenuRow(Symbols.search, context.l10n.commonSearch)),
+        PopupMenuItem(value: 'rename', key: const Key('more-rename'), child: MenuRow(Symbols.edit, context.l10n.commonRename)),
         PopupMenuItem(
             value: 'style',
             child: MenuRow(Symbols.palette, nb.canvas ? context.l10n.menuMorePaperColor : context.l10n.menuMoreStyle)),

@@ -172,10 +172,9 @@ class LEs extends L {
   String get shortcutsSheet => 'En la hoja';
 
   @override
-  String get newNotebookHint => 'Ej: Análisis II';
-
-  @override
-  String get newNotebookDefaultName => 'Cuaderno sin título';
+  String newNotebookAutoName(String date) {
+    return 'Mi cuaderno $date';
+  }
 
   @override
   String get newNotebookTitle => 'Nuevo cuaderno';
@@ -1082,6 +1081,9 @@ class LEs extends L {
 
   @override
   String get styleSize => 'Tamaño';
+
+  @override
+  String get styleMore => 'Más';
 
   @override
   String get styleBackground => 'Fondo';

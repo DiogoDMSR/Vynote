@@ -75,6 +75,7 @@ void main() {
   }
 
   tearDown(() async {
+    await Storage.settleWrites(); // escrituras en segundo plano de saveIndex
     await root.delete(recursive: true);
     await tmp.delete(recursive: true);
   });

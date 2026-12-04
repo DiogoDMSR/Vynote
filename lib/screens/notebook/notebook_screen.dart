@@ -464,6 +464,14 @@ class NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObser
     await _switchSection(s.id);
   }
 
+  /// Renombra el cuaderno desde adentro (tocando el título o desde el menú ⋮).
+  Future<void> _renameNotebook() async {
+    final n = (await askText(context, context.l10n.libraryRenameNotebook, initial: nb.name))?.trim();
+    if (n == null || n.isEmpty || n == nb.name || !mounted) return;
+    setState(() => nb.name = n);
+    await _saveIndex();
+  }
+
   Future<void> _renameSection(String id) async {
     final s = nb.sectionById(id);
     if (s == null) return;
@@ -659,6 +667,8 @@ class NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObser
         if (doc != null) await _bookmarkCurrent();
       case 'fullscreen':
         _toggleFullscreen();
+      case 'rename':
+        await _renameNotebook();
       case 'search':
         setState(() {
           searching = true;
@@ -682,8 +692,8 @@ class NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObser
         final bytes = await buildPdfWithProgress(context, store, d);
         if (bytes == null) return;
         await SharePlus.instance.share(ShareParams(
-          files: [XFile.fromData(bytes, mimeType: 'application/pdf', name: '${nb.name}.pdf')],
-          fileNameOverrides: ['${nb.name}.pdf'],
+          files: [XFile.fromData(bytes, mimeType: 'application/pdf', name: '${safeFileName(nb.name)}.pdf')],
+          fileNameOverrides: ['${safeFileName(nb.name)}.pdf'],
           title: nb.name,
         ));
       case 'print':
@@ -1204,7 +1214,8 @@ class NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObser
           onPressed: leave,
           icon: Icon(Symbols.arrow_back, weight: 300, color: cs.onSurface),
         ),
-        const SizedBox(width: 4),
+        // el título lleva 4 px de relleno propio: así su texto queda donde estaba
+        SizedBox(width: searching ? 4 : 0),
         Expanded(child: searching ? _searchField() : _title(cs)),
         if (searching)
           act(Symbols.close, context.l10n.notebookSearchClose, _closeSearch)
@@ -1299,11 +1310,22 @@ class NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObser
       Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Flexible(
-            child: Text(nb.name,
-                key: const Key('nbTitle'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500, color: cs.onSurface)),
+            child: Tooltip(
+              message: context.l10n.libraryRenameNotebook,
+              child: InkWell(
+                key: const Key('nbTitleTap'),
+                borderRadius: BorderRadius.circular(8),
+                onTap: _renameNotebook,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  child: Text(nb.name,
+                      key: const Key('nbTitle'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500, color: cs.onSurface)),
+                ),
+              ),
+            ),
           ),
           if (nb.favorite)
             Padding(padding: const EdgeInsets.only(left: 6), child: Icon(Symbols.star, size: 18, fill: 1, color: cs.primary)),
