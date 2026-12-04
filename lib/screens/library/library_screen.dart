@@ -71,6 +71,7 @@ class _LibraryState extends State<Library> with WidgetsBindingObserver {
       backend: widget.backend ?? GoogleBackend(),
       crypto: SyncCrypto(store: store),
       pollInterval: widget.syncPoll ?? const Duration(seconds: 45),
+      openPollInterval: widget.syncPoll ?? const Duration(seconds: 10), // (los tests pasan un solo intervalo corto para los dos)
       debounce: widget.syncDebounce ?? const Duration(seconds: 5))
     ..busyNotebooks = (() => {?_openId})
     ..onSynced = ((_) => _reloadAfterSync());
