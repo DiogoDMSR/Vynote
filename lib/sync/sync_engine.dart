@@ -8,6 +8,7 @@ import 'package:crypto/crypto.dart';
 import '../data/sheet_codec.dart';
 import '../data/storage.dart';
 import '../domain/domain.dart';
+import 'live_notebook.dart';
 import 'remote_store.dart';
 import 'sync_merge.dart';
 import 'sync_paths.dart';
@@ -16,13 +17,16 @@ import 'sync_state.dart';
 /// Lo que pasó en una pasada.
 class SyncReport {
   int uploaded = 0, downloaded = 0, deletedLocal = 0, deletedRemote = 0, conflicts = 0, skipped = 0;
+
+  /// Cambios de la nube aplicados EN VIVO en un cuaderno abierto en el editor (ver [SyncEngine]).
+  int liveApplied = 0;
   final errors = <String>[];
 
   /// Cuadernos que se saltearon porque estaban abiertos en el editor.
   final skippedBusy = <String>[];
 
-  /// Cuadernos abiertos en el editor que tienen cambios de la nube sin aplicar (el motor no escribe en un cuaderno
-  /// abierto: solo sube lo suyo). Se aplican al cerrarlo o con "Actualizar".
+  /// Cuadernos abiertos en el editor que tienen cambios de la nube que no se pudieron aplicar en vivo (ver [SyncEngine]).
+  /// Se aplican al cerrarlo o con "Actualizar".
   final remoteWaiting = <String>{};
 
   /// Cambió algo del disco local: la biblioteca tiene que volver a leer el índice.
@@ -31,12 +35,12 @@ class SyncReport {
   /// Se escribió `index.json` local.
   bool indexChanged = false;
   bool get ok => errors.isEmpty;
-  bool get nothingToDo => ok && uploaded + downloaded + deletedLocal + deletedRemote + conflicts == 0;
+  bool get nothingToDo => ok && uploaded + downloaded + deletedLocal + deletedRemote + conflicts + liveApplied == 0;
   bool get changedRemote => uploaded + deletedRemote > 0;
   @override
   String toString() =>
       'SyncReport(subidos $uploaded, bajados $downloaded, borrados local $deletedLocal / nube $deletedRemote, '
-      'conflictos $conflicts, saltados $skipped, errores $errors)';
+      'conflictos $conflicts, aplicados en vivo $liveApplied, saltados $skipped, errores $errors)';
 }
 
 class _Skip implements Exception {
@@ -55,18 +59,29 @@ class _Skip implements Exception {
 /// índice que apunte a algo que todavía no llegó. El estado se guarda después de CADA archivo y todo lo local se
 /// escribe de forma atómica, así que repetir la pasada converge (es idempotente).
 ///
-/// REGLA DE ORO: en un cuaderno abierto en el editor ([openNotebooks]) el motor NUNCA escribe ni borra archivos locales
-/// (la memoria del editor los pisaría). Lo único que hace ahí es SUBIR: una hoja o `notebook.json` que cambió acá
-/// (lo guardado en disco es consistente: la escritura es atómica) mientras la nube sigue en la base. Si la nube
-/// también cambió (o borró) algo de ese cuaderno, queda sin aplicar y se anota en [SyncReport.remoteWaiting]: se
-/// aplica al cerrarlo o con "Actualizar" (ver `docs/SYNC.md`). Con algún cuaderno abierto `index.json` también
-/// es solo-subida (la biblioteca lo tiene en memoria). Lo abierto se consulta en cada archivo, no al empezar.
+/// REGLA DE ORO: en un cuaderno abierto en el editor ([openNotebooks]) el motor NUNCA escribe ni borra archivos locales por
+/// su cuenta (la memoria del editor los pisaría). Lo que hace ahí es SUBIR lo que cambió acá (lo guardado en disco es
+/// consistente: la escritura es atómica) mientras la nube sigue en la base, y, solo con un [live] (el editor del cuaderno,
+/// ver live_notebook.dart), APLICAR EN VIVO lo que cambió solo en la nube, siempre a través de él y solo si es seguro:
+///  - una hoja que cambió solo en la nube se reemplaza si el editor la puede soltar (no sucia, sin selección, trazo, foco ni
+///    historial que la toque) y en disco sigue lo esperado;
+///  - una hoja nueva de la nube se escribe (el cuaderno todavía no la tiene) y un archivo de hoja que borró la nube se borra
+///    cuando el cuaderno ya no la tiene (después de aplicar el notebook.json que la quitó);
+///  - el `notebook.json` que cambió solo en la nube (o en los dos lados: se fusiona) se aplica si en memoria no hay nada sin
+///    guardar y no se borra una hoja en uso (ver `applyRemoteNotebook` en notebook_screen).
+/// Todo lo demás (cambió en los dos lados, el editor está usando esa hoja...) queda sin aplicar y se anota en
+/// [SyncReport.remoteWaiting]: se aplica al cerrarlo o con "Actualizar" (ver `docs/SYNC.md`). Sin [live] (la tarea de fondo)
+/// solo se sube. Con algún cuaderno abierto `index.json` también es solo-subida (la biblioteca lo tiene en memoria). Lo abierto
+/// se consulta en cada archivo, no al empezar.
 class SyncEngine {
-  SyncEngine(this.store, this.remote, {Set<String> Function()? busy, this.account = ''})
+  SyncEngine(this.store, this.remote, {Set<String> Function()? busy, this.account = '', this.live})
       : openNotebooks = busy ?? (() => const {});
   final Storage store;
   final RemoteStore remote;
   final Set<String> Function() openNotebooks;
+
+  /// El editor del cuaderno abierto [nbId] si acepta cambios en vivo (null = no: solo se sube, como la tarea de fondo).
+  final LiveNotebook? Function(String nbId)? live;
 
   /// Identifica la cuenta; si cambia respecto de la última pasada se empieza de cero.
   final String account;
@@ -338,7 +353,11 @@ class SyncEngine {
   Future<void> _opaque(String p) async {
     final l = await _stat(p), L = l?.md5, R = _st.remote[p], B = _st.base[p]?.md5;
     final nb = notebookIdOf(p);
-    if (_upOnly && !_upOnlyOk(L, R, B)) return _wait(p);
+    if (_upOnly && !_upOnlyOk(L, R, B)) {
+      final lv = nb != null && syncKind(p) == SyncKind.sheet ? live?.call(nb) : null;
+      if (lv != null) return _liveSheet(p, lv, L, R, B);
+      return _wait(p);
+    }
     if (L == null && R == null) return _unBase(p);
     if (L == R) return _markBase(p, L!);
     if (L != null && R == null) {
@@ -368,6 +387,40 @@ class SyncEngine {
   }
 
   Future<void> _putLocal(String p, String L) => _uploadFile(p);
+
+  /// Una hoja de un cuaderno abierto que cambió en la nube y no se puede dejar para el cierre sin más: si es seguro se aplica
+  /// en vivo a través del editor ([lv]); si no, queda esperando ([_wait]). Solo aplica lo que cambió únicamente en la nube.
+  Future<void> _liveSheet(String p, LiveNotebook lv, String? L, String? R, String? B) async {
+    final nb = notebookIdOf(p)!, sid = sheetIdOf(p);
+    if (L != null && L == B && R != null && R != B) {
+      // cambió solo la nube: se reemplaza la hoja si el editor la puede soltar
+      final bytes = await _download(p);
+      decodeSheet(bytes); // un archivo roto en la nube no entra
+      if (!await lv.replaceSheet(sid, bytes, L)) return _wait(p);
+      await _markBase(p, _md5(bytes));
+      _active.add(nb);
+      _rep.liveApplied++;
+      _rep.localChanged = true;
+      return;
+    }
+    if (L == null && B == null && R != null && !lv.sheetIds.contains(sid)) {
+      // hoja nueva de la nube (llega antes que el notebook.json que la nombra)
+      final bytes = await _download(p);
+      decodeSheet(bytes);
+      if (!await lv.putNewSheetFile(sid, bytes)) return _wait(p);
+      await _markBase(p, _md5(bytes));
+      _active.add(nb);
+      _rep.liveApplied++;
+      _rep.localChanged = true;
+      return;
+    }
+    if (L != null && L == B && R == null) {
+      // la borró la nube: se borra el archivo al final, si para entonces el cuaderno ya no la tiene (el notebook.json va después)
+      _deferred.add((p, true));
+      return;
+    }
+    _wait(p); // cambió en los dos lados, o la sigue usando el cuaderno: queda para el cierre
+  }
 
   Future<void> _takeRemote(String p, String? expectLocal) async {
     final bytes = await _download(p);
@@ -451,6 +504,34 @@ class SyncEngine {
     }
 
     if (_upOnly && !_upOnlyOk(L, R, B)) {
+      final lv = !isIndex && nb != null ? live?.call(nb) : null;
+      if (lv != null && L != null && R != null && B != null) {
+        if (L == B) {
+          // cambió solo la nube: se aplica en vivo si el editor lo acepta
+          final (b, t) = await remoteText();
+          if (await lv.applyNotebookJson(t, L)) {
+            await _markBase(p, _md5(b), text: t);
+            _active.add(nb!);
+            _rep.liveApplied++;
+            _rep.localChanged = true;
+            return;
+          }
+        } else if (R != B) {
+          // cambiaron los dos lados: la fusión de siempre, aplicada en vivo y subida
+          final (_, rt) = await remoteText();
+          final (lt, lh, _) = await _readStableText(p);
+          final merged = merge(_st.baseText[p] ?? '{}', lt, rt);
+          final mb = Uint8List.fromList(utf8.encode(merged)), mh = _md5(mb);
+          if (await lv.applyNotebookJson(merged, lh)) {
+            if (mh != R) await _upload(p, mb);
+            await _markBase(p, mh, text: merged);
+            _active.add(nb!);
+            _rep.liveApplied++;
+            _rep.localChanged = true;
+            return;
+          }
+        }
+      }
       _rep.skipped++;
       if (isIndex) return;
       return _wait(p);
@@ -501,7 +582,20 @@ class SyncEngine {
       try {
         if (local) {
           final nb = notebookIdOf(p);
-          if (nb != null && openNotebooks().contains(nb)) continue; // se abrió mientras tanto
+          if (nb != null && openNotebooks().contains(nb)) {
+            // Cuaderno abierto: solo el archivo de una hoja que el cuaderno ya no tiene, y a través del editor
+            final lv = syncKind(p) == SyncKind.sheet ? live?.call(nb) : null;
+            final sid = sheetIdOf(p), base = _st.base[p]?.md5;
+            if (lv != null && base != null && !lv.sheetIds.contains(sid) && await lv.deleteSheetFile(sid, base)) {
+              _rep.deletedLocal++;
+              _rep.localChanged = true;
+              _unBase(p);
+              await _st.save(store);
+            } else {
+              _wait(p); // la sigue usando el cuaderno (o se abrió mientras tanto)
+            }
+            continue;
+          }
           if ((await _stat(p))?.md5 != _st.base[p]?.md5) continue; // lo tocaron mientras tanto
           await store.deleteSyncFile(p);
           _rep.deletedLocal++;

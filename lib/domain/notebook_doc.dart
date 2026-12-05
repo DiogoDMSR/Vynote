@@ -455,6 +455,23 @@ class NotebookDoc {
     return m;
   }
 
+  /// Hoja [m] en la posición [at] (0..cantidad) SIN cargarla: lo de las hojas siguientes baja una hoja, pero la nueva no
+  /// queda cargada ni sucia (su archivo en disco es la verdad: la carga perezosa la lee cuando se vea). La usa la
+  /// sincronización en vivo con las hojas que llegan de otro dispositivo. Nada se marca sucio.
+  void insertUnloadedSheet(int at, SheetMeta m) {
+    at = at.clamp(0, sheets.length);
+    _shiftWhere((k) => k >= at, kSheetStep);
+    sheets.insert(at, m);
+    _touch(null);
+  }
+
+  /// Hay algo en memoria cuyo borde de arriba cae más allá de la última hoja (pasado del final): al agregar una hoja ahí
+  /// pasaría a ser de la nueva.
+  bool get hasOverflow {
+    final end = sheets.length * kSheetStep;
+    return strokes.values.any((s) => s.bounds.top >= end) || texts.values.any((t) => t.y >= end) || items.values.any((i) => i.y >= end);
+  }
+
   /// Copia la hoja [i] justo después de ella (con ids nuevos). Devuelve la hoja nueva.
   SheetMeta duplicateSheet(int i, {String Function(String title)? copyTitle}) {
     if (!isLoadedAt(i)) throw StateError('la hoja $i no está cargada: cargala antes de duplicarla');
@@ -466,9 +483,14 @@ class NotebookDoc {
   }
 
   /// Borra la hoja [i] con todo lo que tiene; lo de abajo sube. No se puede borrar la última que queda.
-  bool deleteSheet(int i) {
+  /// [markDirty] false: no marca todo sucio (la sincronización en vivo aplica lo que ya está en disco).
+  bool deleteSheet(int i, {bool markDirty = true}) {
     if (sheets.length < 2 || i < 0 || i >= sheets.length) return false;
-    markAllDirty();
+    if (markDirty) {
+      markAllDirty();
+    } else {
+      _touch(null);
+    }
     strokes.removeWhere((_, s) => _sheetOfStroke(s) == i);
     texts.removeWhere((_, t) => sheetOfY(t.y) == i);
     items.removeWhere((_, it) => sheetOfY(it.y) == i);
@@ -480,11 +502,15 @@ class NotebookDoc {
     return true;
   }
 
-  /// Lleva la hoja [from] a la posición [to] (las del medio se corren una).
-  void moveSheet(int from, int to) {
+  /// Lleva la hoja [from] a la posición [to] (las del medio se corren una). [markDirty] false: ver [deleteSheet].
+  void moveSheet(int from, int to, {bool markDirty = true}) {
     final n = sheets.length;
     if (from < 0 || from >= n || to < 0 || to >= n || from == to) return;
-    markAllDirty();
+    if (markDirty) {
+      markAllDirty();
+    } else {
+      _touch(null);
+    }
     // nueva posición de cada hoja vieja
     final order = List.generate(n, (i) => i)
       ..removeAt(from)

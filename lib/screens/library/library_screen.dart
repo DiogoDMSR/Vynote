@@ -71,6 +71,7 @@ class _LibraryState extends State<Library> with WidgetsBindingObserver {
       backend: widget.backend ?? GoogleBackend(),
       crypto: SyncCrypto(store: store),
       pollInterval: widget.syncPoll ?? const Duration(seconds: 45),
+      openPollInterval: widget.syncPoll ?? const Duration(seconds: 10), // (los tests pasan un solo intervalo corto para los dos)
       debounce: widget.syncDebounce ?? const Duration(seconds: 5))
     ..busyNotebooks = (() => {?_openId})
     ..onSynced = ((_) => _reloadAfterSync());
@@ -278,11 +279,14 @@ class _LibraryState extends State<Library> with WidgetsBindingObserver {
     if (!mounted) return;
     if (result == 'refresh') {
       // "Actualizar" (aviso de cambios de otro dispositivo): ya está guardado y cerrado; se baja y se vuelve a abrir
-      await sync.syncNow(manual: true);
-      await sync.whenIdle();
+      await sync.syncNow(manual: true); // una pasada con el cuaderno ya cerrado (no espera a que se acabe toda la racha)
       await _reloadAfterSync();
       final again = index?.notebooks.where((n) => n.id == nb.id).firstOrNull;
-      if (mounted && again != null) return _open(again, askedPin: true);
+      if (mounted && again != null) {
+        // vuelve a la misma hoja que se estaba viendo (el índice que bajó de la nube trae la última hoja del otro dispositivo)
+        if (again.activeSection.id == nb.activeSection.id) again.last = nb.last;
+        return _open(again, askedPin: true);
+      }
       if (!mounted) return;
     }
     unawaited(sync.syncNow());

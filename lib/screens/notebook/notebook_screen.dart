@@ -17,12 +17,14 @@ import '../../editor/history.dart';
 import '../../editor/link_open.dart';
 import '../../editor/page_editor.dart';
 import '../../editor/voice_recorder.dart';
+import '../../sync/live_notebook.dart';
 import '../../sync/sync_controller.dart';
 import '../../widgets/dialogs.dart';
 import '../../widgets/mind_map_export.dart';
 import '../../widgets/pdf_progress.dart';
 import '../../widgets/shortcuts_dialog.dart';
 import '../library/sync_indicator.dart';
+import 'live_apply.dart';
 import 'index_panel.dart';
 import 'menus.dart';
 import 'pages_panel.dart';
@@ -48,7 +50,7 @@ class NotebookScreen extends StatefulWidget {
   State<NotebookScreen> createState() => NotebookScreenState();
 }
 
-class NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObserver {
+class NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObserver implements LiveNotebook {
   Storage get store => widget.store;
   Notebook get nb => widget.nb;
   final editorKey = GlobalKey<PageEditorState>();
@@ -89,6 +91,7 @@ class NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObser
       nb.last = sheetNotifier.value;
       _indexDirty = true;
     });
+    widget.sync?.attachLive(this);
     _load();
   }
 
@@ -102,6 +105,7 @@ class NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObser
 
   @override
   void dispose() {
+    widget.sync?.detachLive(nb.id, only: this);
     WidgetsBinding.instance.removeObserver(this);
     HardwareKeyboard.instance.removeHandler(_shortcut);
     searchCtrl.dispose();
@@ -179,6 +183,84 @@ class NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObser
     await _saveIndex();
     if (fullscreen) await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     if (mounted) Navigator.of(context).pop(result);
+  }
+
+  // ================= sincronización en vivo (LiveNotebook) =================
+  // El motor le pasa lo que cambió en la nube mientras el cuaderno está abierto. Cada método devuelve false si ahora no se puede
+  // aplicar sin riesgo (el motor lo deja para después: aparece el aviso de siempre). Mientras el documento no está cargado o se
+  // está cambiando de sección (el documento se reemplaza) siempre dan false.
+  @override
+  String get id => nb.id;
+
+  @override
+  Set<String> get sheetIds => {for (final m in nb.allSheets) m.id};
+
+  NotebookDoc? get _liveDoc => mounted && !_switching && !_deleted ? doc : null;
+
+  @override
+  Future<bool> replaceSheet(String sheetId, Uint8List bytes, String expectDiskMd5) async {
+    final d = _liveDoc;
+    if (d == null) return false;
+    try {
+      // el editor repinta solo: soltar y volver a cargar la hoja avisa por los oyentes del documento
+      return await store.replaceSheetLive(d, sheetId, bytes, expectDiskMd5,
+          canUnload: (id) => mounted && !(editorKey.currentState?.pinnedSheets().contains(id) ?? false));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> putNewSheetFile(String sheetId, Uint8List bytes) async {
+    if (_liveDoc == null) return false;
+    try {
+      return await store.writeNewSheetLive(nb, sheetId, bytes);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> deleteSheetFile(String sheetId, String expectDiskMd5) async {
+    if (_liveDoc == null) return false;
+    try {
+      return await store.deleteSheetLive(nb, sheetId, expectDiskMd5);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> applyNotebookJson(String text, String expectDiskMd5) async {
+    // Todo lo que decide y aplica pasa en el mismo turno, sin awaits en el medio: no se puede colar una edición.
+    final d = _liveDoc;
+    if (d == null) return false;
+    final ed = editorKey.currentState;
+    final seen = d.sheets.isEmpty ? null : d.sheets[curSheet].id;
+    final (:result, :write) = applyNotebookJsonNow(store, d, text, expectDiskMd5,
+        pinned: ed?.pinnedSheets() ?? const {}, editing: ed?.busyEditing ?? false, saveBusy: _dirty || _saveTimer?.isActive == true);
+    if (result == LiveApply.refused) return false;
+    if (result == LiveApply.structure) {
+      ed?.clearHistory(); // las acciones del historial guardan índices de hoja: ya no valen
+      final k = seen == null ? -1 : d.indexOfSheet(seen);
+      final to = k >= 0 ? k : curSheet.clamp(0, d.sheetCount - 1); // si se borró la que se veía: el mismo lugar
+      sheetNotifier.value = to;
+      ed?.liveStructureChanged();
+      WidgetsBinding.instance.addPostFrameCallback((_) => editorKey.currentState?.scrollToSheet(to, animate: false));
+    } else {
+      ed?.refresh();
+    }
+    thumbs.clear();
+    _structure.value++;
+    _headings.value++;
+    _liveVersion.value++;
+    if (mounted) setState(() {});
+    try {
+      await write;
+    } catch (_) {
+      // ya está aplicado en memoria; el próximo guardado reescribe el archivo
+    }
+    return true;
   }
 
   /// Teléfono vertical: la barra de arriba se achica y los paneles van encima de la hoja.

@@ -974,6 +974,9 @@ void main() {
     await settle(t);
     await t.tap(find.byKey(const Key('newNotebook')));
     await settle(t);
+    // el teclado (que abre el autofocus del nombre) achica el diálogo cuando termina de aparecer: se cierra antes de medir
+    FocusManager.instance.primaryFocus?.unfocus();
+    await settle(t, 800);
     await fixed('crear cuaderno', dlg, [
       for (final k in ['nbKindCanvas', 'nbKindSheets', 'nbKindCanvas', 'nbKindSheets'])
         (k, () => t.tap(find.byKey(Key(k)))),
@@ -4468,6 +4471,55 @@ void main() {
     final doc = await s.loadNotebook(nb);
     expect(doc.strokes.keys.toSet(), ids, reason: 'los trazos de disco son los de la pantalla: ${log.join(' | ')}');
     expect([for (final m in doc.sheets) m.id], hojasIds, reason: 'mismo orden de hojas');
+  });
+
+  testWidgets('sincronización en vivo: otro dispositivo cambia una hoja con el cuaderno abierto y se ve sin salir ni aviso', (t) async {
+    // dos dispositivos con el mismo remoto falso; esta tablet (root) tiene el cuaderno "Vivo" abierto
+    final r = FakeRemoteStore();
+    final b = FakeBackend(r);
+    await b.signIn();
+    final mine = Storage(root: root);
+    await mine.init();
+    final nb = Notebook.create('Vivo');
+    final d0 = NotebookDoc(nb);
+    d0.texts['t'] = TextBlock('t', 90, 44, 800, 'texto original');
+    await mine.saveNotebook(d0);
+    await mine.saveIndex(NotesIndex(notebooks: [nb]));
+    final other = await Directory.systemTemp.createTemp('apuntes_test_otro');
+    addTearDown(() async {
+      await Storage.settleWrites();
+      if (await other.exists()) await other.delete(recursive: true);
+    });
+    final s2 = Storage(root: other);
+    await s2.init();
+    await SyncEngine(mine, r, account: b.account).sync();
+    await SyncEngine(s2, r, account: 'otro').sync();
+
+    sim(t);
+    await t.pumpWidget(ApuntesApp(
+        root: root, backend: b, syncPoll: const Duration(milliseconds: 500), syncDebounce: const Duration(milliseconds: 200)));
+    await settle(t, 1500);
+    await t.tap(find.byKey(const Key('nb-Vivo')));
+    await settle(t, 1500);
+    expect(find.byKey(const Key('nbTitle')), findsOneWidget);
+    expect(editor(t).doc.texts['t']!.text, 'texto original');
+
+    // el otro dispositivo cambia el texto y lo sube
+    final idx2 = await s2.loadIndex();
+    final d2 = await s2.loadNotebook(idx2.notebooks.first);
+    d2.texts['t'] = TextBlock('t', 90, 44, 800, 'cambiado en la otra tablet');
+    d2.markDirtyAt(44);
+    await s2.saveNotebook(d2);
+    await SyncEngine(s2, r, account: 'otro').sync();
+
+    // la consulta del cuaderno abierto baja la hoja y la aplica en vivo
+    for (var i = 0; i < 120 && editor(t).doc.texts['t']?.text != 'cambiado en la otra tablet'; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    expect(editor(t).doc.texts['t']!.text, 'cambiado en la otra tablet');
+    expect(find.byKey(const Key('nbTitle')), findsOneWidget, reason: 'el cuaderno sigue abierto');
+    expect(find.byKey(const Key('remoteBanner')), findsNothing, reason: 'sin aviso de cambios de otro dispositivo');
+    expect(t.takeException(), isNull);
   });
 
   testWidgets('letra real (ML Kit, solo en la tablet con el modelo bajado): una palabra escrita a mano se lee, y los casos raros no cuelgan ni tiran', (t) async {
