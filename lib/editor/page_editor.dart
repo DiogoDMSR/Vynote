@@ -738,6 +738,35 @@ class PageEditorState extends State<PageEditor> with SingleTickerProviderStateMi
     if (history.trim(doc, far: far.toSet(), exempt: exempt, visible: visible) && mounted) setState(() {});
   }
 
+  /// Las hojas que no se pueden soltar ahora (selección, foco, trazo en curso, audio, historial...). Lo usa la sincronización
+  /// en vivo para saber si puede reemplazar una hoja.
+  Set<String> pinnedSheets() => _pinnedSheets();
+
+  /// Algo se está haciendo a mano (trazo, borrador, forma, selección o campo de texto con foco): no es momento de mover hojas
+  /// de lugar desde afuera (la sincronización en vivo lo deja para después).
+  bool get busyEditing =>
+      pointer != null || live != null || _draft != null || _shape != null || _shapeDrag != null || _shapeEdit != null || _cover != null ||
+      erased != null || touch.pinching || !sel.isEmpty || sel.moving || texts.focused != null || _stickyFocus.isNotEmpty || _selectingAll;
+
+  /// Vacía deshacer / rehacer (las acciones guardan índices de hoja: si las hojas cambiaron de lugar ya no valen).
+  void clearHistory() {
+    history.clear();
+    if (mounted) setState(() {});
+  }
+
+  /// Las hojas cambiaron de cantidad u orden desde afuera sin que sea una edición del usuario (la sincronización en vivo
+  /// aplicó lo de otro dispositivo): se rearma todo, pero NO se marca nada para guardar (ya está en disco).
+  void liveStructureChanged() {
+    texts.attach(doc);
+    setState(() {});
+    _touchAll();
+    liveTick.value++;
+    _updateVisibleSheet();
+    _syncedRange = null;
+    _requestSync();
+    _scheduleUnload();
+  }
+
   /// Hojas que NO se pueden descargar: con selección (o arrastre), texto o nota con foco, trazo o borrador en curso,
   /// audios, elementos caídos en una hoja sin cargar, y las que tocan las acciones del historial (deshacer / rehacer
   /// las necesitan en memoria). Las hojas con cambios sin guardar las protege la `Storage`.

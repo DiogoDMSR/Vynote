@@ -71,6 +71,7 @@ class _LibraryState extends State<Library> with WidgetsBindingObserver {
       backend: widget.backend ?? GoogleBackend(),
       crypto: SyncCrypto(store: store),
       pollInterval: widget.syncPoll ?? const Duration(seconds: 45),
+      openPollInterval: widget.syncPoll ?? const Duration(seconds: 10), // (los tests pasan un solo intervalo corto para los dos)
       debounce: widget.syncDebounce ?? const Duration(seconds: 5))
     ..busyNotebooks = (() => {?_openId})
     ..onSynced = ((_) => _reloadAfterSync());
@@ -278,11 +279,14 @@ class _LibraryState extends State<Library> with WidgetsBindingObserver {
     if (!mounted) return;
     if (result == 'refresh') {
       // "Actualizar" (aviso de cambios de otro dispositivo): ya está guardado y cerrado; se baja y se vuelve a abrir
-      await sync.syncNow(manual: true);
-      await sync.whenIdle();
+      await sync.syncNow(manual: true); // una pasada con el cuaderno ya cerrado (no espera a que se acabe toda la racha)
       await _reloadAfterSync();
       final again = index?.notebooks.where((n) => n.id == nb.id).firstOrNull;
-      if (mounted && again != null) return _open(again, askedPin: true);
+      if (mounted && again != null) {
+        // vuelve a la misma hoja que se estaba viendo (el índice que bajó de la nube trae la última hoja del otro dispositivo)
+        if (again.activeSection.id == nb.activeSection.id) again.last = nb.last;
+        return _open(again, askedPin: true);
+      }
       if (!mounted) return;
     }
     unawaited(sync.syncNow());
@@ -371,17 +375,20 @@ class _LibraryState extends State<Library> with WidgetsBindingObserver {
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
         title: Text(ctx.l10n.libraryImportingFolder),
-        content: ValueListenableBuilder(
-          valueListenable: progress,
-          builder: (ctx, v, _) {
-            final style = TextStyle(color: Theme.of(ctx).colorScheme.onSurfaceVariant);
-            return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              LinearProgressIndicator(value: v.$2 == 0 ? null : v.$1 / v.$2, borderRadius: BorderRadius.circular(4)),
-              const SizedBox(height: 12),
-              Text(ctx.l10n.exportFolderProgress(v.$1 < v.$2 ? v.$1 + 1 : v.$2, v.$2), style: style),
-              if (v.$3.isNotEmpty) Text(v.$3, style: style.copyWith(fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
-            ]);
-          },
+        content: SizedBox(
+          width: 320, // ancho fijo y renglón del nombre siempre reservado: el diálogo no cambia con el avance
+          child: ValueListenableBuilder(
+            valueListenable: progress,
+            builder: (ctx, v, _) {
+              final style = TextStyle(color: Theme.of(ctx).colorScheme.onSurfaceVariant);
+              return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                LinearProgressIndicator(value: v.$2 == 0 ? null : v.$1 / v.$2, borderRadius: BorderRadius.circular(4)),
+                const SizedBox(height: 12),
+                Text(ctx.l10n.exportFolderProgress(v.$1 < v.$2 ? v.$1 + 1 : v.$2, v.$2), maxLines: 1, style: style),
+                Text(v.$3.isEmpty ? ' ' : v.$3, style: style.copyWith(fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
+              ]);
+            },
+          ),
         ),
         actions: [TextButton(key: const Key('cancelFolderImport'), onPressed: () => cancel = true, child: Text(ctx.l10n.commonCancel))],
       ),
@@ -437,8 +444,10 @@ class _LibraryState extends State<Library> with WidgetsBindingObserver {
 
   Future<void> _createNotebook() async {
     final pick = await askNewNotebook(context);
-    final name = pick?.name.trim();
-    if (pick == null || name == null || name.isEmpty) return;
+    if (pick == null || !mounted) return;
+    // sin nombre se crea igual, con "Mi cuaderno <fecha y hora>" (y un número si ya hay otro igual en ese minuto)
+    var name = pick.name.trim();
+    if (name.isEmpty) name = uniqueName(autoNotebookName(context.l10n), {for (final n in index!.notebooks) n.name});
     final nb = Notebook.create(name, canvas: pick.canvas)
       ..folder = current
       ..touch();

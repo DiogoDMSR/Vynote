@@ -43,11 +43,12 @@ bool _same(Uint8List a, Uint8List b) {
   return true;
 }
 
-// la hoja siempre se pinta sobre un papel opaco: un píxel con alfa < 255 es una lectura a medias (el borde de abajo y
-// de la derecha puede quedar a medio cubrir por el redondeo del tamaño: no se mira)
+// la hoja siempre se pinta sobre un papel opaco: un píxel con alfa < 255 es una lectura a medias. Los 2 px de cada borde
+// no se miran: pueden quedar a medio cubrir por el redondeo del tamaño (abajo y a la derecha) o por el suavizado del
+// borde del papel (en Linux la columna de la izquierda sale con alfa 252)
 bool _opaque(Uint8List rgba, int w, int h) {
-  for (var y = 0; y < h - 2; y++) {
-    for (var x = 0, i = (y * w) * 4 + 3; x < w - 2; x++, i += 4) {
+  for (var y = 2; y < h - 2; y++) {
+    for (var x = 2, i = (y * w + 2) * 4 + 3; x < w - 2; x++, i += 4) {
       if (rgba[i] != 255) return false;
     }
   }

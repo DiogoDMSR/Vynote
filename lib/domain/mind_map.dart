@@ -7,18 +7,16 @@ import 'outline.dart';
 /// Qué es un nodo del mapa: la raíz (el cuaderno), una sección o un título del índice.
 enum MindKind { root, section, heading }
 
-/// Un nodo del mapa mental. La posición ([rect]) y el lado ([side]) los pone [layoutMindMap].
+/// Un nodo del mapa mental. La posición ([rect]) la pone [layoutMindMap].
 class MindNode {
   final String text;
   final MindKind kind;
   final int depth; // 0 la raíz, 1 sus hijos, etc.
   final List<MindNode> children = [];
   int branch = -1; // número de la rama de primer nivel de la que cuelga (-1 la raíz): da el color
-  int side = 0; // -1 izquierda, 1 derecha, 0 la raíz
   Rect rect = Rect.zero;
   MindNode(this.text, this.kind, this.depth);
 
-  int get leaves => children.isEmpty ? 1 : children.fold(0, (s, c) => s + c.leaves);
 }
 
 class MindEdge {
@@ -32,7 +30,8 @@ class MindMap {
   final List<MindNode> nodes;
   final List<MindEdge> edges;
   final Rect bounds;
-  const MindMap(this.root, this.nodes, this.edges, this.bounds);
+  final double indent; // sangría de cada nivel dentro de una columna
+  const MindMap(this.root, this.nodes, this.edges, this.bounds, this.indent);
 }
 
 /// Arma el árbol del índice: raíz = cuaderno; hijos = secciones con títulos (si el cuaderno tiene una sola sección, los
@@ -75,96 +74,45 @@ void _tag(MindNode root) {
   }
 }
 
-/// Reparte las ramas de primer nivel entre derecha e izquierda, en orden, cortando donde la diferencia de hojas es menor
-/// (con 2 ramas o más, cada lado tiene al menos una). Fija [MindNode.side] en cada nodo.
-({List<MindNode> right, List<MindNode> left}) splitSides(MindNode root) {
-  final b = root.children;
-  var cut = b.length;
-  if (b.length >= 2) {
-    final total = root.leaves;
-    var acc = 0, best = -1, bestDiff = 1 << 30;
-    for (var k = 1; k < b.length; k++) {
-      acc += b[k - 1].leaves;
-      final diff = (acc - (total - acc)).abs();
-      if (diff < bestDiff) {
-        bestDiff = diff;
-        best = k;
-      }
-    }
-    cut = best;
-  }
-  final right = b.sublist(0, cut), left = b.sublist(cut);
-  void mark(MindNode n, int s) {
-    n.side = s;
-    for (final c in n.children) {
-      mark(c, s);
-    }
-  }
-
-  for (final n in right) {
-    mark(n, 1);
-  }
-  for (final n in left) {
-    mark(n, -1);
-  }
-  return (right: right, left: left);
-}
-
-/// Acomoda el árbol como mapa mental: la raíz en el centro (0, 0) y, a cada lado, árboles horizontales con los hijos
-/// apilados sin superponerse y el padre centrado respecto de ellos. [measure] da el tamaño de un nodo según su texto y
-/// su profundidad. [hGap] separa columnas y [vGap] hermanos.
-MindMap layoutMindMap(MindNode root, Size Function(String text, int depth) measure, {double hGap = 44, double vGap = 10}) {
-  final sides = splitSides(root);
-
+/// Acomoda el árbol de arriba hacia abajo: la raíz arriba al centro (su centro en x = 0, y = 0), debajo una columna por
+/// cada hijo de la raíz (las secciones, o los títulos de nivel 1 si hay una sola) una al lado de la otra y, en cada
+/// columna, sus descendientes uno debajo del otro con sangría de [indent] por nivel. Todo el conjunto queda centrado
+/// bajo la raíz. [measure] da el tamaño de un nodo según su texto y su profundidad. [colGap] separa las columnas,
+/// [vGap] los nodos de una columna y [rootGap] la raíz de las cabezas de columna.
+MindMap layoutMindMap(MindNode root, Size Function(String text, int depth) measure,
+    {double indent = 22, double colGap = 40, double vGap = 10, double rootGap = 56}) {
   Size sz(MindNode n) => measure(n.text, n.depth);
 
-  // Coloca el subárbol de [n] con su borde cercano en [edge] (su padre queda hacia [dir]) y todo por debajo de [start].
-  // Devuelve el borde de abajo del subárbol.
-  double place(MindNode n, double edge, int dir, double start) {
+  // Coloca [n] con su esquina de arriba a la izquierda en (x, y) y sus hijos debajo, sangrados. Devuelve el borde de
+  // abajo del subárbol y deja en [right] el borde derecho más lejano.
+  double place(MindNode n, double x, double y, List<double> right) {
     final s = sz(n);
-    final x = dir > 0 ? edge : edge - s.width;
-    final next = dir > 0 ? x + s.width + hGap : x - hGap;
-    if (n.children.isEmpty) {
-      n.rect = Rect.fromLTWH(x, start, s.width, s.height);
-      return start + s.height;
-    }
-    var cursor = start, bottom = start;
+    n.rect = Rect.fromLTWH(x, y, s.width, s.height);
+    right[0] = math.max(right[0], n.rect.right);
+    var bottom = n.rect.bottom;
     for (final c in n.children) {
-      bottom = place(c, next, dir, cursor);
-      cursor = bottom + vGap;
+      bottom = place(c, x + indent, bottom + vGap, right);
     }
-    final first = n.children.first.rect.top, last = n.children.last.rect.bottom;
-    final span = last - first;
-    if (s.height > span) {
-      final d = (s.height - span) / 2;
-      for (final c in n.children) {
-        _shift(c, d);
-      }
-      bottom += d;
-    }
-    final mid = (first + last) / 2 + (s.height > span ? (s.height - span) / 2 : 0);
-    n.rect = Rect.fromLTWH(x, mid - s.height / 2, s.width, s.height);
-    return math.max(bottom, n.rect.bottom);
-  }
-
-  // Apila las ramas de un lado y las centra verticalmente alrededor de y = 0.
-  void side(List<MindNode> branches, double edge, int dir) {
-    if (branches.isEmpty) return;
-    var cursor = 0.0;
-    for (final b in branches) {
-      cursor = place(b, edge, dir, cursor) + vGap;
-    }
-    final top = branches.map(_top).reduce(math.min), bottom = branches.map(_bottom).reduce(math.max);
-    final d = -(top + bottom) / 2;
-    for (final b in branches) {
-      _shift(b, d);
-    }
+    return bottom;
   }
 
   final rs = sz(root);
-  root.rect = Rect.fromCenter(center: Offset.zero, width: rs.width, height: rs.height);
-  side(sides.right, root.rect.right + hGap, 1);
-  side(sides.left, root.rect.left - hGap, -1);
+  root.rect = Rect.fromLTWH(-rs.width / 2, 0, rs.width, rs.height);
+
+  // ancho de cada columna: lo que mide su contenido más ancho
+  final top = root.rect.bottom + rootGap;
+  var x = 0.0;
+  for (final col in root.children) {
+    final right = [0.0];
+    place(col, x, top, right);
+    x = right[0] + colGap;
+  }
+  if (root.children.isNotEmpty) {
+    final total = x - colGap;
+    for (final col in root.children) {
+      _shift(col, -total / 2, 0);
+    }
+  }
 
   final nodes = <MindNode>[];
   final edges = <MindEdge>[];
@@ -181,18 +129,15 @@ MindMap layoutMindMap(MindNode root, Size Function(String text, int depth) measu
   for (final n in nodes) {
     bounds = bounds.expandToInclude(n.rect);
   }
-  return MindMap(root, nodes, edges, bounds);
+  return MindMap(root, nodes, edges, bounds, indent);
 }
 
-void _shift(MindNode n, double dy) {
-  n.rect = n.rect.shift(Offset(0, dy));
+void _shift(MindNode n, double dx, double dy) {
+  n.rect = n.rect.shift(Offset(dx, dy));
   for (final c in n.children) {
-    _shift(c, dy);
+    _shift(c, dx, dy);
   }
 }
-
-double _top(MindNode n) => n.children.fold(n.rect.top, (m, c) => math.min(m, _top(c)));
-double _bottom(MindNode n) => n.children.fold(n.rect.bottom, (m, c) => math.max(m, _bottom(c)));
 
 String _xmlAttr(String s) {
   final b = StringBuffer();
@@ -220,15 +165,12 @@ String _xmlAttr(String s) {
   return b.toString();
 }
 
-/// El mapa en formato FreeMind (`.mm`), que abren Freeplane, XMind y compañía. Las ramas de primer nivel llevan
-/// `POSITION` (derecha o izquierda) igual que en el dibujo.
+/// El mapa en formato FreeMind (`.mm`), que abren Freeplane, XMind y compañía.
 String mindMapToFreeMind(MindNode root) {
-  splitSides(root);
   final b = StringBuffer('<?xml version="1.0" encoding="UTF-8"?>\n<map version="1.0.1">\n');
   void node(MindNode n, int indent) {
     final pad = '  ' * indent;
-    final pos = n.depth == 1 ? ' POSITION="${n.side > 0 ? 'right' : 'left'}"' : '';
-    final open = '$pad<node TEXT="${_xmlAttr(n.text)}"$pos';
+    final open = '$pad<node TEXT="${_xmlAttr(n.text)}"';
     if (n.children.isEmpty) {
       b.writeln('$open/>');
       return;

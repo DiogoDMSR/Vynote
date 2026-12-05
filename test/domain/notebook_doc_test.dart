@@ -151,6 +151,93 @@ void main() {
     });
   });
 
+  group('hojas sin cargar (sincronización en vivo)', () {
+    /// Cuaderno perezoso de [n] hojas con solo las hojas [loaded] cargadas, cada una con un texto t<k>.
+    NotebookDoc lazyWith(int n, Set<int> loaded) {
+      final nb = Notebook.create('t');
+      while (nb.sheets.length < n) {
+        nb.sheets.add(nb.newSheet());
+      }
+      final d = NotebookDoc.lazy(nb);
+      for (final k in loaded) {
+        d.attachSheet(nb.sheets[k].id, SheetContent(texts: [TextBlock('t$k', 90, 44, 800, 'hoja $k')]));
+      }
+      return d;
+    }
+
+    test('insertUnloadedSheet: baja lo de las hojas siguientes y no carga ni ensucia nada', () {
+      final d = lazyWith(3, {0, 1, 2});
+      final m = SheetMeta('nueva');
+      d.insertUnloadedSheet(1, m);
+      expect(d.sheets.map((s) => s.id).toList()[1], 'nueva');
+      expect(d.isLoaded('nueva'), isFalse);
+      expect(d.hasDirty, isFalse);
+      expect(d.texts['t0']!.y, 44);
+      expect(d.texts['t1']!.y, 2 * kSheetStep + 44);
+      expect(d.texts['t2']!.y, 3 * kSheetStep + 44);
+      // al cargarla, cae en su lugar
+      expect(d.attachSheet('nueva', SheetContent(texts: [TextBlock('n', 90, 10, 800, 'nueva')])), isTrue);
+      expect(d.texts['n']!.y, kSheetStep + 10);
+      expect(d.hasDirty, isFalse);
+    });
+
+    test('insertUnloadedSheet al final no corre nada', () {
+      final d = lazyWith(2, {0, 1});
+      d.insertUnloadedSheet(2, SheetMeta('fin'));
+      expect(d.sheetCount, 3);
+      expect(d.texts['t1']!.y, kSheetStep + 44);
+      expect(d.hasDirty, isFalse);
+    });
+
+    test('deleteSheet con una hoja sin cargar: lo de abajo sube y la hoja desaparece', () {
+      final d = lazyWith(3, {0, 2}); // la 1 no está cargada
+      final gone = d.sheets[1].id;
+      expect(d.deleteSheet(1, markDirty: false), isTrue);
+      expect(d.sheets.any((m) => m.id == gone), isFalse);
+      expect(d.texts['t2']!.y, kSheetStep + 44);
+      expect(d.texts['t0']!.y, 44);
+      expect(d.hasDirty, isFalse, reason: 'aplicar lo que ya está en disco no ensucia');
+      expect(d.isLoaded(gone), isFalse);
+    });
+
+    test('deleteSheet con una hoja cargada sin marcar sucio: nada queda sucio', () {
+      final d = lazyWith(3, {0, 1, 2});
+      expect(d.deleteSheet(1, markDirty: false), isTrue);
+      expect(d.texts.keys, ['t0', 't2']);
+      expect(d.hasDirty, isFalse);
+    });
+
+    test('deleteSheet y moveSheet por defecto siguen marcando todo sucio con hojas sin cargar', () {
+      final d = lazyWith(3, {0});
+      d.moveSheet(0, 2);
+      expect(d.hasDirty, isTrue);
+      final e = lazyWith(3, {0});
+      expect(e.deleteSheet(1), isTrue);
+      expect(e.hasDirty, isTrue);
+    });
+
+    test('moveSheet con hojas sin cargar: las cargadas siguen a su hoja por id', () {
+      final d = lazyWith(4, {0, 3}); // 1 y 2 sin cargar
+      final ids = d.sheets.map((s) => s.id).toList();
+      d.moveSheet(0, 2, markDirty: false);
+      expect(d.sheets.map((s) => s.id), [ids[1], ids[2], ids[0], ids[3]]);
+      expect(d.texts['t0']!.y, 2 * kSheetStep + 44);
+      expect(d.texts['t3']!.y, 3 * kSheetStep + 44);
+      expect(d.sheetIdOfElementId('t0'), ids[0]);
+      expect(d.hasDirty, isFalse);
+      // al cargar una sin cargar, cae en la posición actual de su hoja
+      d.attachSheet(ids[1], SheetContent(texts: [TextBlock('t1', 90, 44, 800, 'hoja 1')]));
+      expect(d.texts['t1']!.y, 44);
+    });
+
+    test('hasOverflow: algo pasado del final de la última hoja', () {
+      final d = lazyWith(2, {0, 1});
+      expect(d.hasOverflow, isFalse);
+      d.texts['x'] = TextBlock('x', 90, 2 * kSheetStep + 5, 800, 'abajo');
+      expect(d.hasOverflow, isTrue);
+    });
+  });
+
   group('splitBySheet / fromSheets', () {
     test('cada elemento va a la hoja de su borde de arriba, en coordenadas locales', () {
       final d = docWith(3);

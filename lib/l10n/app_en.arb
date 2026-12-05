@@ -54,7 +54,15 @@
   "shortcutsTitle": "Keyboard shortcuts",
   "shortcutsTyping": "Typing",
   "shortcutsSheet": "On the page",
-  "newNotebookHint": "E.g.: Analysis II",
+  "newNotebookAutoName": "My notebook {date}",
+  "@newNotebookAutoName": {
+    "description": "Nombre de un cuaderno creado sin escribir uno: lleva la fecha y hora de creación.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "newNotebookTitle": "New notebook",
   "newNotebookSheets": "Pages",
   "newNotebookCanvas": "Infinite canvas",
@@ -266,16 +274,16 @@
   "menuExportFolderPng": "One folder per notebook, with one image per page",
   "menuExportFolderVynote": "One .vynote per notebook, to move to another device",
   "menuExportFormatPdf": "PDF",
-  "menuExportFormatPng": "Images (PNG)",
+  "menuExportFormatPng": "Images",
   "menuExportFormatVynote": "Vynote",
   "menuExportBackground": "Include the page background",
   "menuExportBackgroundOff": "Off: only what's written, on white",
   "menuExportAllPdf": "Whole notebook",
   "menuExportAllPng": "All pages, in a .zip",
-  "menuExportVynoteTitle": "Vynote notebook (.vynote)",
+  "menuExportVynoteTitle": "Vynote notebook",
   "menuExportVynoteHint": "To move to another device or make a backup",
   "menuExportSheetPdf": "PDF of this page",
-  "menuExportSheetPng": "Image of this page (PNG)",
+  "menuExportSheetPng": "Image of this page",
   "sectionNew": "New section",
   "sectionOptions": "Section options",
   "sectionUp": "Up",
@@ -299,6 +307,10 @@
   "paperColorGreen": "Green",
   "styleDeleteTemplate": "Delete the template «{name}»?",
   "styleSize": "Size",
+  "styleMore": "More",
+  "@styleMore": {
+    "description": "Chip que abre el desplegable con el resto de fondos o plantillas en Estilo de hoja"
+  },
   "styleBackground": "Background",
   "styleTemplates": "Templates",
   "styleMyTemplates": "My templates",
@@ -568,9 +580,9 @@
   "eyedropperHint": "Tap the page to pick a color",
   "eyedropperCancel": "Cancel eyedropper",
   "indexMindMap": "Export as mind map",
-  "mindMapTitle": "Index mind map",
-  "mindMapPng": "Image (PNG)",
-  "mindMapFreemind": "Editable map (.mm)",
+  "mindMapTitle": "Index map",
+  "mindMapPng": "Save image",
+  "mindMapFreemind": "Save editable map",
   "mindMapSaved": "Map saved",
   "mindMapUntitled": "Untitled",
   "exportSaveMindMap": "Save mind map"

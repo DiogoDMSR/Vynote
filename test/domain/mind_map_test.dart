@@ -12,6 +12,9 @@ void main() {
   // cada letra mide 8 de ancho; el alto sube con la profundidad
   Size measure(String t, int d) => Size(20.0 + 8 * t.length, d == 0 ? 40 : 22.0 + d);
 
+  // el rectángulo que cubre a un nodo y todos sus descendientes
+  Rect extent(MindNode x) => x.children.fold(x.rect, (r, c) => r.expandToInclude(extent(c)));
+
   Iterable<String> dump(MindNode x) sync* {
     yield '${' ' * x.depth}${x.text}';
     for (final c in x.children) {
@@ -71,8 +74,8 @@ void main() {
     return buildMindTree(nb, list, 'Sin título');
   }
 
-  test('acomodo: nada se superpone, ni dentro de un lado ni entre lados', () {
-    for (final root in [wide(1, 12, depth3: 2), wide(3, 5, depth3: 3), wide(5, 1), wide(2, 0)]) {
+  test('acomodo: nada se superpone (todos contra todos)', () {
+    for (final root in [wide(1, 12, depth3: 2), wide(3, 5, depth3: 3), wide(5, 1), wide(2, 0), wide(9, 3, depth3: 1)]) {
       final m = layoutMindMap(root, measure);
       for (var i = 0; i < m.nodes.length; i++) {
         for (var j = i + 1; j < m.nodes.length; j++) {
@@ -84,41 +87,63 @@ void main() {
     }
   });
 
-  test('acomodo: el padre queda centrado respecto de sus hijos y del mismo lado que ellos', () {
-    final m = layoutMindMap(wide(2, 4, depth3: 2), measure);
-    for (final p in m.nodes) {
-      if (p.children.isEmpty) continue;
-      final mid = (p.children.first.rect.top + p.children.last.rect.bottom) / 2;
-      expect(p.rect.center.dy, closeTo(mid, 1e-9), reason: p.text);
-      for (final c in p.children) {
-        if (p.kind == MindKind.root) continue;
-        expect(c.side, p.side);
-        expect(p.side > 0 ? c.rect.left > p.rect.right : c.rect.right < p.rect.left, isTrue, reason: c.text);
-      }
+  test('acomodo: raíz arriba al centro y las columnas, centradas debajo, una al lado de la otra', () {
+    final m = layoutMindMap(wide(4, 3, depth3: 2), measure);
+    final cols = m.root.children;
+    expect(m.root.rect.center.dx, 0);
+    expect(m.root.rect.top, 0);
+    final left = cols.map((c) => extent(c).left).reduce((a, b) => a < b ? a : b);
+    final right = cols.map((c) => extent(c).right).reduce((a, b) => a > b ? a : b);
+    expect(left + right, closeTo(0, 1e-9), reason: 'centradas bajo la raíz');
+    for (final c in cols) {
+      expect(c.rect.top, greaterThan(m.root.rect.bottom));
     }
-    expect(m.root.rect.center, Offset.zero);
+    for (var i = 1; i < cols.length; i++) {
+      expect(extent(cols[i]).left, greaterThan(extent(cols[i - 1]).right), reason: 'una al lado de la otra');
+      expect(cols[i].rect.top, cols[0].rect.top, reason: 'cabezas en una misma fila');
+    }
+    // separación pareja entre columnas
+    final gaps = [for (var i = 1; i < cols.length; i++) extent(cols[i]).left - extent(cols[i - 1]).right];
+    for (final g in gaps) {
+      expect(g, closeTo(gaps.first, 1e-9));
+    }
   });
 
-  test('acomodo: las ramas se reparten entre derecha e izquierda por cantidad de hojas', () {
-    final nb = Notebook.create('Rep');
+  test('acomodo: los hijos quedan debajo y a la derecha de su padre, en orden y sangrados', () {
+    final m = layoutMindMap(wide(2, 4, depth3: 2), measure, indent: 22);
+    for (final p in m.nodes) {
+      if (p.kind == MindKind.root) continue;
+      var prevBottom = p.rect.bottom;
+      for (final c in p.children) {
+        expect(c.rect.left, closeTo(p.rect.left + 22, 1e-9), reason: c.text);
+        expect(c.rect.top, greaterThan(prevBottom), reason: c.text);
+        prevBottom = extent(c).bottom;
+      }
+    }
+    expect(m.indent, 22);
+  });
+
+  test('una sola sección: las columnas son los títulos de nivel 1', () {
+    final nb = Notebook.create('Uno');
     final s = nb.sections.single;
-    // hojas por rama: 4, 1, 1, 1, 1 -> la primera sola (4) frente a las otras cuatro (4)
-    final root = buildMindTree(nb, [
-      e(s, 1, 'a'), e(s, 2, 'a1'), e(s, 2, 'a2'), e(s, 2, 'a3'), e(s, 2, 'a4'),
-      e(s, 1, 'b'), e(s, 1, 'c'), e(s, 1, 'd'), e(s, 1, 'e'),
-    ], 'x');
-    final sides = splitSides(root);
-    expect(sides.right.map((x) => x.text), ['a']);
-    expect(sides.left.map((x) => x.text), ['b', 'c', 'd', 'e']);
-    int leaves(List<MindNode> l) => l.fold(0, (a, x) => a + x.leaves);
-    expect(leaves(sides.right), leaves(sides.left));
+    final root = buildMindTree(nb, [e(s, 1, 'A'), e(s, 2, 'A1'), e(s, 1, 'B'), e(s, 1, 'C'), e(s, 2, 'C1'), e(s, 3, 'C1a')], 'x');
+    expect(root.children.map((c) => c.text), ['A', 'B', 'C']);
     final m = layoutMindMap(root, measure);
-    expect(m.nodes.where((x) => x.side > 0).every((x) => x.rect.left > m.root.rect.right), isTrue);
-    expect(m.nodes.where((x) => x.side < 0).every((x) => x.rect.right < m.root.rect.left), isTrue);
-    // con 2 ramas o más, los dos lados tienen algo aunque una pese mucho más
-    final big = buildMindTree(nb, [e(s, 1, 'p'), for (var i = 0; i < 9; i++) e(s, 2, 'q$i'), e(s, 1, 'z')], 'x');
-    final sb = splitSides(big);
-    expect([sb.right.length, sb.left.length], [1, 1]);
+    expect(root.children.map((c) => c.rect.top).toSet().length, 1);
+    expect(m.nodes.where((n) => n.depth == 1).every((n) => n.kind == MindKind.heading), isTrue);
+  });
+
+  test('niveles que saltan no rompen el acomodo', () {
+    final nb = Notebook.create('Salta');
+    final s = nb.sections.single;
+    final root = buildMindTree(nb, [e(s, 3, 'arranca alto'), e(s, 1, 'a'), e(s, 5, 'salto'), e(s, 2, 'b')], 'x');
+    final m = layoutMindMap(root, measure);
+    for (var i = 0; i < m.nodes.length; i++) {
+      for (var j = i + 1; j < m.nodes.length; j++) {
+        expect(m.nodes[i].rect.overlaps(m.nodes[j].rect), isFalse);
+      }
+    }
+    expect(dump(root).toList(), ['Salta', ' arranca alto', ' a', '  salto', '  b']);
   });
 
   test('un mapa sin títulos es solo la raíz', () {
@@ -135,14 +160,14 @@ void main() {
       return buildMindTree(nb, [for (final x in t) e(s, x.$1, x.$2)], 'Sin título');
     }
 
-    test('estructura: nodos anidados, POSITION en el primer nivel y XML bien formado', () {
+    test('estructura: nodos anidados y XML bien formado', () {
       final xml = mindMapToFreeMind(tree([(1, 'A'), (2, 'A1'), (1, 'B')]));
       expect(xml, startsWith('<?xml version="1.0" encoding="UTF-8"?>\n<map version="1.0.1">'));
       expect(xml.trimRight(), endsWith('</map>'));
       expect(xml, contains('<node TEXT="C">'));
-      expect(xml, contains('<node TEXT="A" POSITION="right">'));
+      expect(xml, contains('<node TEXT="A">'));
       expect(xml, contains('<node TEXT="A1"/>'));
-      expect(xml, contains('<node TEXT="B" POSITION="left"/>'));
+      expect(xml, contains('<node TEXT="B"/>'));
       // etiquetas balanceadas
       var depth = 0;
       for (final m in RegExp(r'<(/?)node\b[^>]*?(/?)>').allMatches(xml)) {

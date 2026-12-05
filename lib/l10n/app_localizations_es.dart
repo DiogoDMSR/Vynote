@@ -172,7 +172,9 @@ class LEs extends L {
   String get shortcutsSheet => 'En la hoja';
 
   @override
-  String get newNotebookHint => 'Ej: Análisis II';
+  String newNotebookAutoName(String date) {
+    return 'Mi cuaderno $date';
+  }
 
   @override
   String get newNotebookTitle => 'Nuevo cuaderno';
@@ -968,7 +970,7 @@ class LEs extends L {
   String get menuExportFormatPdf => 'PDF';
 
   @override
-  String get menuExportFormatPng => 'Imágenes (PNG)';
+  String get menuExportFormatPng => 'Imágenes';
 
   @override
   String get menuExportFormatVynote => 'Vynote';
@@ -987,7 +989,7 @@ class LEs extends L {
   String get menuExportAllPng => 'Todas las hojas, en un .zip';
 
   @override
-  String get menuExportVynoteTitle => 'Cuaderno de Vynote (.vynote)';
+  String get menuExportVynoteTitle => 'Cuaderno de Vynote';
 
   @override
   String get menuExportVynoteHint =>
@@ -997,7 +999,7 @@ class LEs extends L {
   String get menuExportSheetPdf => 'PDF de esta hoja';
 
   @override
-  String get menuExportSheetPng => 'Imagen de esta hoja (PNG)';
+  String get menuExportSheetPng => 'Imagen de esta hoja';
 
   @override
   String get sectionNew => 'Nueva sección';
@@ -1079,6 +1081,9 @@ class LEs extends L {
 
   @override
   String get styleSize => 'Tamaño';
+
+  @override
+  String get styleMore => 'Más';
 
   @override
   String get styleBackground => 'Fondo';
@@ -1961,13 +1966,13 @@ class LEs extends L {
   String get indexMindMap => 'Exportar como mapa conceptual';
 
   @override
-  String get mindMapTitle => 'Mapa conceptual del índice';
+  String get mindMapTitle => 'Mapa del índice';
 
   @override
-  String get mindMapPng => 'Imagen (PNG)';
+  String get mindMapPng => 'Guardar imagen';
 
   @override
-  String get mindMapFreemind => 'Mapa editable (.mm)';
+  String get mindMapFreemind => 'Guardar mapa editable';
 
   @override
   String get mindMapSaved => 'Mapa guardado';

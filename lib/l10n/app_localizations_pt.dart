@@ -172,7 +172,9 @@ class LPt extends L {
   String get shortcutsSheet => 'Na página';
 
   @override
-  String get newNotebookHint => 'Ex.: Análise II';
+  String newNotebookAutoName(String date) {
+    return 'Meu caderno $date';
+  }
 
   @override
   String get newNotebookTitle => 'Novo caderno';
@@ -971,7 +973,7 @@ class LPt extends L {
   String get menuExportFormatPdf => 'PDF';
 
   @override
-  String get menuExportFormatPng => 'Imagens (PNG)';
+  String get menuExportFormatPng => 'Imagens';
 
   @override
   String get menuExportFormatVynote => 'Vynote';
@@ -990,7 +992,7 @@ class LPt extends L {
   String get menuExportAllPng => 'Todas as páginas, em um .zip';
 
   @override
-  String get menuExportVynoteTitle => 'Caderno do Vynote (.vynote)';
+  String get menuExportVynoteTitle => 'Caderno do Vynote';
 
   @override
   String get menuExportVynoteHint =>
@@ -1000,7 +1002,7 @@ class LPt extends L {
   String get menuExportSheetPdf => 'PDF desta página';
 
   @override
-  String get menuExportSheetPng => 'Imagem desta página (PNG)';
+  String get menuExportSheetPng => 'Imagem desta página';
 
   @override
   String get sectionNew => 'Nova seção';
@@ -1082,6 +1084,9 @@ class LPt extends L {
 
   @override
   String get styleSize => 'Tamanho';
+
+  @override
+  String get styleMore => 'Mais';
 
   @override
   String get styleBackground => 'Fundo';
@@ -1965,13 +1970,13 @@ class LPt extends L {
   String get indexMindMap => 'Exportar como mapa conceitual';
 
   @override
-  String get mindMapTitle => 'Mapa conceitual do índice';
+  String get mindMapTitle => 'Mapa do índice';
 
   @override
-  String get mindMapPng => 'Imagem (PNG)';
+  String get mindMapPng => 'Salvar imagem';
 
   @override
-  String get mindMapFreemind => 'Mapa editável (.mm)';
+  String get mindMapFreemind => 'Salvar mapa editável';
 
   @override
   String get mindMapSaved => 'Mapa salvo';

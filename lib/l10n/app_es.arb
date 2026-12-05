@@ -216,9 +216,14 @@
   "@shortcutsSheet": {
     "description": "Section title in the shortcuts dialog: shortcuts on the sheet"
   },
-  "newNotebookHint": "Ej: Análisis II",
-  "@newNotebookHint": {
-    "description": "Example name hint in the new notebook dialog"
+  "newNotebookAutoName": "Mi cuaderno {date}",
+  "@newNotebookAutoName": {
+    "description": "Nombre de un cuaderno creado sin escribir uno: lleva la fecha y hora de creación.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
   },
   "newNotebookTitle": "Nuevo cuaderno",
   "@newNotebookTitle": {
@@ -1337,7 +1342,7 @@
   "@menuExportFormatPdf": {
     "description": "Export format name: PDF"
   },
-  "menuExportFormatPng": "Imágenes (PNG)",
+  "menuExportFormatPng": "Imágenes",
   "@menuExportFormatPng": {
     "description": "Export format name: PNG images"
   },
@@ -1361,7 +1366,7 @@
   "@menuExportAllPng": {
     "description": "Export option description: all sheets as PNGs in a zip"
   },
-  "menuExportVynoteTitle": "Cuaderno de Vynote (.vynote)",
+  "menuExportVynoteTitle": "Cuaderno de Vynote",
   "@menuExportVynoteTitle": {
     "description": "Export option: notebook as a .vynote file"
   },
@@ -1373,7 +1378,7 @@
   "@menuExportSheetPdf": {
     "description": "Export option: PDF of the current sheet"
   },
-  "menuExportSheetPng": "Imagen de esta hoja (PNG)",
+  "menuExportSheetPng": "Imagen de esta hoja",
   "@menuExportSheetPng": {
     "description": "Export option: image of the current sheet"
   },
@@ -1493,6 +1498,10 @@
   "styleSize": "Tamaño",
   "@styleSize": {
     "description": "Style dialog section: paper size"
+  },
+  "styleMore": "Más",
+  "@styleMore": {
+    "description": "Chip que abre el desplegable con el resto de fondos o plantillas en Estilo de hoja"
   },
   "styleBackground": "Fondo",
   "@styleBackground": {
@@ -2707,17 +2716,17 @@
   "@indexMindMap": {
     "description": "Tooltip of the index panel button that exports the index as a mind map"
   },
-  "mindMapTitle": "Mapa conceptual del índice",
+  "mindMapTitle": "Mapa del índice",
   "@mindMapTitle": {
-    "description": "Title of the dialog that asks the mind map format"
+    "description": "Title of the mind map preview dialog"
   },
-  "mindMapPng": "Imagen (PNG)",
+  "mindMapPng": "Guardar imagen",
   "@mindMapPng": {
-    "description": "Mind map export option: picture"
+    "description": "Mind map preview button: save the picture"
   },
-  "mindMapFreemind": "Mapa editable (.mm)",
+  "mindMapFreemind": "Guardar mapa editable",
   "@mindMapFreemind": {
-    "description": "Mind map export option: editable FreeMind file"
+    "description": "Mind map preview button: save the editable FreeMind file"
   },
   "mindMapSaved": "Mapa guardado",
   "@mindMapSaved": {

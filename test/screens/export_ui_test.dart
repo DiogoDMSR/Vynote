@@ -40,6 +40,7 @@ void main() {
     savePdf = savedPdf;
     saveImages = savedImages;
     saveVynote = savedVynote;
+    await Storage.settleWrites(); // escrituras en segundo plano de saveIndex
     await root.delete(recursive: true);
   });
 

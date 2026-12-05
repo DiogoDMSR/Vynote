@@ -54,7 +54,15 @@
   "shortcutsTitle": "Atalhos de teclado",
   "shortcutsTyping": "Digitando",
   "shortcutsSheet": "Na página",
-  "newNotebookHint": "Ex.: Análise II",
+  "newNotebookAutoName": "Meu caderno {date}",
+  "@newNotebookAutoName": {
+    "description": "Nombre de un cuaderno creado sin escribir uno: lleva la fecha y hora de creación.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "newNotebookTitle": "Novo caderno",
   "newNotebookSheets": "Páginas",
   "newNotebookCanvas": "Tela infinita",
@@ -266,16 +274,16 @@
   "menuExportFolderPng": "Uma pasta por caderno, com uma imagem por página",
   "menuExportFolderVynote": "Um .vynote por caderno, para levar a outro dispositivo",
   "menuExportFormatPdf": "PDF",
-  "menuExportFormatPng": "Imagens (PNG)",
+  "menuExportFormatPng": "Imagens",
   "menuExportFormatVynote": "Vynote",
   "menuExportBackground": "Incluir o fundo da página",
   "menuExportBackgroundOff": "Desativado: só o que foi escrito, sobre branco",
   "menuExportAllPdf": "Caderno inteiro",
   "menuExportAllPng": "Todas as páginas, em um .zip",
-  "menuExportVynoteTitle": "Caderno do Vynote (.vynote)",
+  "menuExportVynoteTitle": "Caderno do Vynote",
   "menuExportVynoteHint": "Para levar a outro dispositivo ou fazer uma cópia de segurança",
   "menuExportSheetPdf": "PDF desta página",
-  "menuExportSheetPng": "Imagem desta página (PNG)",
+  "menuExportSheetPng": "Imagem desta página",
   "sectionNew": "Nova seção",
   "sectionOptions": "Opções da seção",
   "sectionUp": "Subir",
@@ -299,6 +307,10 @@
   "paperColorGreen": "Verde",
   "styleDeleteTemplate": "Excluir o modelo «{name}»?",
   "styleSize": "Tamanho",
+  "styleMore": "Mais",
+  "@styleMore": {
+    "description": "Chip que abre el desplegable con el resto de fondos o plantillas en Estilo de hoja"
+  },
   "styleBackground": "Fundo",
   "styleTemplates": "Modelos",
   "styleMyTemplates": "Meus modelos",
@@ -568,9 +580,9 @@
   "eyedropperHint": "Toque na folha para pegar uma cor",
   "eyedropperCancel": "Cancelar conta-gotas",
   "indexMindMap": "Exportar como mapa conceitual",
-  "mindMapTitle": "Mapa conceitual do índice",
-  "mindMapPng": "Imagem (PNG)",
-  "mindMapFreemind": "Mapa editável (.mm)",
+  "mindMapTitle": "Mapa do índice",
+  "mindMapPng": "Salvar imagem",
+  "mindMapFreemind": "Salvar mapa editável",
   "mindMapSaved": "Mapa salvo",
   "mindMapUntitled": "Sem título",
   "exportSaveMindMap": "Salvar mapa conceitual"

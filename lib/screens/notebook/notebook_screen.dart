@@ -17,12 +17,14 @@ import '../../editor/history.dart';
 import '../../editor/link_open.dart';
 import '../../editor/page_editor.dart';
 import '../../editor/voice_recorder.dart';
+import '../../sync/live_notebook.dart';
 import '../../sync/sync_controller.dart';
 import '../../widgets/dialogs.dart';
 import '../../widgets/mind_map_export.dart';
 import '../../widgets/pdf_progress.dart';
 import '../../widgets/shortcuts_dialog.dart';
 import '../library/sync_indicator.dart';
+import 'live_apply.dart';
 import 'index_panel.dart';
 import 'menus.dart';
 import 'pages_panel.dart';
@@ -48,7 +50,7 @@ class NotebookScreen extends StatefulWidget {
   State<NotebookScreen> createState() => NotebookScreenState();
 }
 
-class NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObserver {
+class NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObserver implements LiveNotebook {
   Storage get store => widget.store;
   Notebook get nb => widget.nb;
   final editorKey = GlobalKey<PageEditorState>();
@@ -89,6 +91,7 @@ class NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObser
       nb.last = sheetNotifier.value;
       _indexDirty = true;
     });
+    widget.sync?.attachLive(this);
     _load();
   }
 
@@ -102,6 +105,7 @@ class NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObser
 
   @override
   void dispose() {
+    widget.sync?.detachLive(nb.id, only: this);
     WidgetsBinding.instance.removeObserver(this);
     HardwareKeyboard.instance.removeHandler(_shortcut);
     searchCtrl.dispose();
@@ -179,6 +183,84 @@ class NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObser
     await _saveIndex();
     if (fullscreen) await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     if (mounted) Navigator.of(context).pop(result);
+  }
+
+  // ================= sincronización en vivo (LiveNotebook) =================
+  // El motor le pasa lo que cambió en la nube mientras el cuaderno está abierto. Cada método devuelve false si ahora no se puede
+  // aplicar sin riesgo (el motor lo deja para después: aparece el aviso de siempre). Mientras el documento no está cargado o se
+  // está cambiando de sección (el documento se reemplaza) siempre dan false.
+  @override
+  String get id => nb.id;
+
+  @override
+  Set<String> get sheetIds => {for (final m in nb.allSheets) m.id};
+
+  NotebookDoc? get _liveDoc => mounted && !_switching && !_deleted ? doc : null;
+
+  @override
+  Future<bool> replaceSheet(String sheetId, Uint8List bytes, String expectDiskMd5) async {
+    final d = _liveDoc;
+    if (d == null) return false;
+    try {
+      // el editor repinta solo: soltar y volver a cargar la hoja avisa por los oyentes del documento
+      return await store.replaceSheetLive(d, sheetId, bytes, expectDiskMd5,
+          canUnload: (id) => mounted && !(editorKey.currentState?.pinnedSheets().contains(id) ?? false));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> putNewSheetFile(String sheetId, Uint8List bytes) async {
+    if (_liveDoc == null) return false;
+    try {
+      return await store.writeNewSheetLive(nb, sheetId, bytes);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> deleteSheetFile(String sheetId, String expectDiskMd5) async {
+    if (_liveDoc == null) return false;
+    try {
+      return await store.deleteSheetLive(nb, sheetId, expectDiskMd5);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> applyNotebookJson(String text, String expectDiskMd5) async {
+    // Todo lo que decide y aplica pasa en el mismo turno, sin awaits en el medio: no se puede colar una edición.
+    final d = _liveDoc;
+    if (d == null) return false;
+    final ed = editorKey.currentState;
+    final seen = d.sheets.isEmpty ? null : d.sheets[curSheet].id;
+    final (:result, :write) = applyNotebookJsonNow(store, d, text, expectDiskMd5,
+        pinned: ed?.pinnedSheets() ?? const {}, editing: ed?.busyEditing ?? false, saveBusy: _dirty || _saveTimer?.isActive == true);
+    if (result == LiveApply.refused) return false;
+    if (result == LiveApply.structure) {
+      ed?.clearHistory(); // las acciones del historial guardan índices de hoja: ya no valen
+      final k = seen == null ? -1 : d.indexOfSheet(seen);
+      final to = k >= 0 ? k : curSheet.clamp(0, d.sheetCount - 1); // si se borró la que se veía: el mismo lugar
+      sheetNotifier.value = to;
+      ed?.liveStructureChanged();
+      WidgetsBinding.instance.addPostFrameCallback((_) => editorKey.currentState?.scrollToSheet(to, animate: false));
+    } else {
+      ed?.refresh();
+    }
+    thumbs.clear();
+    _structure.value++;
+    _headings.value++;
+    _liveVersion.value++;
+    if (mounted) setState(() {});
+    try {
+      await write;
+    } catch (_) {
+      // ya está aplicado en memoria; el próximo guardado reescribe el archivo
+    }
+    return true;
   }
 
   /// Teléfono vertical: la barra de arriba se achica y los paneles van encima de la hoja.
@@ -464,6 +546,14 @@ class NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObser
     await _switchSection(s.id);
   }
 
+  /// Renombra el cuaderno desde adentro (tocando el título o desde el menú ⋮).
+  Future<void> _renameNotebook() async {
+    final n = (await askText(context, context.l10n.libraryRenameNotebook, initial: nb.name))?.trim();
+    if (n == null || n.isEmpty || n == nb.name || !mounted) return;
+    setState(() => nb.name = n);
+    await _saveIndex();
+  }
+
   Future<void> _renameSection(String id) async {
     final s = nb.sectionById(id);
     if (s == null) return;
@@ -618,13 +708,16 @@ class NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObser
         barrierDismissible: false,
         builder: (ctx) => AlertDialog(
           title: Text(ctx.l10n.notebookImportingPdf),
-          content: ValueListenableBuilder(
-            valueListenable: progress,
-            builder: (_, n, _) => Column(mainAxisSize: MainAxisSize.min, children: [
-              const LinearProgressIndicator(),
-              const SizedBox(height: 12),
-              Text(n == 0 ? ctx.l10n.notebookPickFile : ctx.l10n.sheetLabel(n)),
-            ]),
+          content: SizedBox(
+            width: 320, // ancho fijo: el texto cambia de "Elegí el archivo" a "Hoja n" sin mover el diálogo
+            child: ValueListenableBuilder(
+              valueListenable: progress,
+              builder: (_, n, _) => Column(mainAxisSize: MainAxisSize.min, children: [
+                const LinearProgressIndicator(),
+                const SizedBox(height: 12),
+                Text(n == 0 ? ctx.l10n.notebookPickFile : ctx.l10n.sheetLabel(n), maxLines: 1),
+              ]),
+            ),
           ),
         ),
       ));
@@ -656,6 +749,8 @@ class NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObser
         if (doc != null) await _bookmarkCurrent();
       case 'fullscreen':
         _toggleFullscreen();
+      case 'rename':
+        await _renameNotebook();
       case 'search':
         setState(() {
           searching = true;
@@ -679,8 +774,8 @@ class NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObser
         final bytes = await buildPdfWithProgress(context, store, d);
         if (bytes == null) return;
         await SharePlus.instance.share(ShareParams(
-          files: [XFile.fromData(bytes, mimeType: 'application/pdf', name: '${nb.name}.pdf')],
-          fileNameOverrides: ['${nb.name}.pdf'],
+          files: [XFile.fromData(bytes, mimeType: 'application/pdf', name: '${safeFileName(nb.name)}.pdf')],
+          fileNameOverrides: ['${safeFileName(nb.name)}.pdf'],
           title: nb.name,
         ));
       case 'print':
@@ -1201,7 +1296,8 @@ class NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObser
           onPressed: leave,
           icon: Icon(Symbols.arrow_back, weight: 300, color: cs.onSurface),
         ),
-        const SizedBox(width: 4),
+        // el título lleva 4 px de relleno propio: así su texto queda donde estaba
+        SizedBox(width: searching ? 4 : 0),
         Expanded(child: searching ? _searchField() : _title(cs)),
         if (searching)
           act(Symbols.close, context.l10n.notebookSearchClose, _closeSearch)
@@ -1296,11 +1392,22 @@ class NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObser
       Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Flexible(
-            child: Text(nb.name,
-                key: const Key('nbTitle'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500, color: cs.onSurface)),
+            child: Tooltip(
+              message: context.l10n.libraryRenameNotebook,
+              child: InkWell(
+                key: const Key('nbTitleTap'),
+                borderRadius: BorderRadius.circular(8),
+                onTap: _renameNotebook,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  child: Text(nb.name,
+                      key: const Key('nbTitle'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500, color: cs.onSurface)),
+                ),
+              ),
+            ),
           ),
           if (nb.favorite)
             Padding(padding: const EdgeInsets.only(left: 6), child: Icon(Symbols.star, size: 18, fill: 1, color: cs.primary)),

@@ -8,6 +8,7 @@ import '../../data/templates.dart';
 import '../../domain/domain.dart';
 import '../../l10n/l10n.dart';
 import '../../widgets/backgrounds.dart';
+import '../../widgets/menu_row.dart';
 import '../../widgets/paper_preview.dart';
 
 /// Colores de papel: valor guardado y nombre (el nombre lo usan los tests como tooltip).
@@ -53,17 +54,74 @@ Future<StyleChoice?> showStyleDialog(BuildContext context, NotebookDoc doc,
               ),
             ),
           );
+      void pickBg(String v) => set(() {
+            bg = v;
+            image = null;
+            spacing = validSpacing(v, spacing);
+          });
       Widget bgChip(String v, IconData i, String Function(L) label) => ChoiceChip(
             key: Key('bg-$v'),
             avatar: Icon(i, size: 18, weight: 300),
+            showCheckmark: false, // la marca ensancharía el chip y reacomodaría el diálogo
             label: Text(label(ctx.l10n)),
             selected: bg == v,
-            onSelected: (_) => set(() {
-              bg = v;
-              image = null;
-              spacing = validSpacing(v, spacing);
-            }),
+            onSelected: (_) => pickBg(v),
           );
+      // chip "Más": abre un menú debajo con las opciones que no se ven siempre; si una de ellas está elegida, el chip la muestra
+      Widget moreChip(Key key, List<(String, IconData, String Function(L))> rest) {
+        final l = ctx.l10n;
+        final sel = rest.where((r) => r.$1 == bg).firstOrNull;
+        return Builder(builder: (cc) {
+          Future<void> open() async {
+            final b = cc.findRenderObject() as RenderBox;
+            final overlay = Overlay.of(cc).context.findRenderObject() as RenderBox;
+            final rect = b.localToGlobal(Offset.zero, ancestor: overlay) & b.size;
+            final v = await showMenu<String>(
+              context: cc,
+              position: RelativeRect.fromRect(rect, Offset.zero & overlay.size),
+              items: [
+                for (final (v, i, label) in rest)
+                  PopupMenuItem(
+                    value: v,
+                    key: Key('bg-$v'),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      MenuRow(i, label(l)),
+                      if (v == bg) ...[const SizedBox(width: 12), Icon(Symbols.check, size: 18, color: cs.primary)],
+                    ]),
+                  ),
+              ],
+            );
+            if (v != null) pickBg(v);
+          }
+
+          return ChoiceChip(
+            key: key,
+            avatar: sel != null ? Icon(sel.$2, size: 18, weight: 300) : const Icon(Symbols.more_horiz, size: 18, weight: 300),
+            showCheckmark: false,
+            selected: sel != null,
+            // el texto mide siempre lo mismo (el del nombre más largo): el diálogo no se reacomoda al elegir;
+            // en pantallas angostas se achica hasta lo que entra y corta con "…"
+            label: Row(mainAxisSize: MainAxisSize.min, children: [
+              Flexible(
+                child: Stack(children: [
+                  for (final t in [l.styleMore, for (final r in rest) r.$3(l)])
+                    Visibility(
+                        visible: false,
+                        maintainSize: true,
+                        maintainAnimation: true,
+                        maintainState: true,
+                        child: Text(t, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis)),
+                  Text(sel != null ? sel.$3(l) : l.styleMore, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis),
+                ]),
+              ),
+              const Icon(Symbols.arrow_drop_down, size: 18),
+            ]),
+            onSelected: (_) => open(),
+          );
+        });
+      }
+      final bgRest = [for (final r in backgrounds) if (!kMainBackgrounds.contains(r.$1)) r];
+      final tplRest = [for (final r in templates) if (!kMainTemplates.contains(r.$1)) r];
       Future<void> askDelete(SheetTemplate t) async {
         final del = await showDialog<bool>(
           context: ctx,
@@ -113,17 +171,25 @@ Future<StyleChoice?> showStyleDialog(BuildContext context, NotebookDoc doc,
         const SizedBox(height: 8),
         Wrap(spacing: 8, children: [
           for (final (v, label) in kPaperSizes)
-            ChoiceChip(key: Key('size-$v'), label: Text(label), selected: size == v, onSelected: (_) => set(() => size = v)),
+            ChoiceChip(key: Key('size-$v'), label: Text(label), showCheckmark: false, selected: size == v, onSelected: (_) => set(() => size = v)),
         ]),
         const SizedBox(height: 18),
         Text(ctx.l10n.styleBackground, style: title),
         const SizedBox(height: 8),
-        Wrap(spacing: 8, runSpacing: 8, children: [for (final (v, i, label) in backgrounds) bgChip(v, i, label)]),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final (v, i, label) in backgrounds)
+            if (kMainBackgrounds.contains(v)) bgChip(v, i, label),
+          moreChip(const Key('bgMore'), bgRest),
+        ]),
       ]);
       final colTpl = Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(ctx.l10n.styleTemplates, style: title),
         const SizedBox(height: 8),
-        Wrap(spacing: 8, runSpacing: 8, children: [for (final (v, i, label) in templates) bgChip(v, i, label)]),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final (v, i, label) in templates)
+            if (kMainTemplates.contains(v)) bgChip(v, i, label),
+          moreChip(const Key('tplMore'), tplRest),
+        ]),
         const SizedBox(height: 18),
         Text(ctx.l10n.styleMyTemplates, style: title),
         const SizedBox(height: 8),
@@ -149,20 +215,38 @@ Future<StyleChoice?> showStyleDialog(BuildContext context, NotebookDoc doc,
         Text(ctx.l10n.menuMorePaperColor, style: title),
         const SizedBox(height: 8),
         Wrap(spacing: 10, children: [for (final (c, label) in papers) paperOpt(c, label)]),
-        if (options.isNotEmpty) ...[
-          const SizedBox(height: 18),
-          Text(bg == 'lined' ? ctx.l10n.styleSpacingLined : ctx.l10n.styleSpacingGrid, style: title),
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, children: [
-            for (final o in options)
-              ChoiceChip(
-                key: Key('spacing-${fmtMm(o)}'),
-                label: Text('${fmtMm(o)} mm'),
-                selected: spacing == o,
-                onSelected: (_) => set(() => spacing = o),
+        // el espaciado siempre ocupa su lugar (los fondos sin opciones lo dejan en blanco): el diálogo no se mueve
+        const SizedBox(height: 18),
+        Visibility(
+          visible: options.isNotEmpty,
+          maintainSize: true,
+          maintainAnimation: true,
+          maintainState: true,
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(bg == 'lined' || bg == 'cornell' || bg == 'todo' ? ctx.l10n.styleSpacingLined : ctx.l10n.styleSpacingGrid, style: title),
+            const SizedBox(height: 8),
+            // debajo va el juego más largo, sin verse, para que el alto no dependa de cuántas opciones tiene el fondo
+            Stack(children: [
+              Visibility(
+                visible: false,
+                maintainSize: true,
+                maintainAnimation: true,
+                maintainState: true,
+                child: Wrap(spacing: 8, children: [for (final o in kLinedSpacings) ChoiceChip(label: Text('${fmtMm(o)} mm'), selected: false, showCheckmark: false, onSelected: (_) {})]),
               ),
+              Wrap(spacing: 8, children: [
+                for (final o in options)
+                  ChoiceChip(
+                    key: Key('spacing-${fmtMm(o)}'),
+                    label: Text('${fmtMm(o)} mm'),
+                    showCheckmark: false,
+                    selected: spacing == o,
+                    onSelected: (_) => set(() => spacing = o),
+                  ),
+              ]),
+            ]),
           ]),
-        ],
+        ),
         if (!forNew) ...[
           const SizedBox(height: 18),
           Text(ctx.l10n.styleApplyTo, style: title),
@@ -170,11 +254,13 @@ Future<StyleChoice?> showStyleDialog(BuildContext context, NotebookDoc doc,
           Wrap(spacing: 8, children: [
             ChoiceChip(
                 key: const Key('applySheet'),
+                showCheckmark: false,
                 label: Text(ctx.l10n.styleThisSheet),
                 selected: !all,
                 onSelected: (_) => set(() => all = false)),
             ChoiceChip(
                 key: const Key('applyAll'),
+                showCheckmark: false,
                 label: Text(ctx.l10n.styleWholeNotebook),
                 selected: all,
                 onSelected: (_) => set(() => all = true)),

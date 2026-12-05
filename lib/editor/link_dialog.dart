@@ -65,9 +65,7 @@ class _LinkDialogState extends State<_LinkDialog> {
   Widget _list(List<({String id, String label})> items, String? picked, String keyPrefix, ValueChanged<String> onPick,
       String empty) {
     if (items.isEmpty) return Padding(padding: const EdgeInsets.all(16), child: Text(empty));
-    return SizedBox(
-      height: 260,
-      child: ListView(children: [
+    return ListView(children: [
         for (final it in items)
           ListTile(
             key: Key('$keyPrefix-${it.id}'),
@@ -77,8 +75,7 @@ class _LinkDialogState extends State<_LinkDialog> {
             trailing: it.id == picked ? const Icon(Icons.check, size: 20) : null,
             onTap: () => setState(() => onPick(it.id)),
           ),
-      ]),
-    );
+      ]);
   }
 
   @override
@@ -97,8 +94,11 @@ class _LinkDialogState extends State<_LinkDialog> {
             chip(_Kind.nb, context.l10n.linkKindNotebook, const Key('linkKindNb')),
           ]),
           const SizedBox(height: 12),
-          switch (kind) {
-            _Kind.web => TextField(
+          // las tres variantes (campo, hojas, cuadernos) comparten una caja del mismo alto: el diálogo no se mueve al cambiar de tipo
+          SizedBox(
+            height: 260,
+            child: switch (kind) {
+            _Kind.web => Align(alignment: Alignment.topCenter, child: TextField(
                 key: const Key('linkUrl'),
                 controller: url,
                 autofocus: true,
@@ -107,10 +107,10 @@ class _LinkDialogState extends State<_LinkDialog> {
                 decoration: InputDecoration(hintText: context.l10n.linkUrlHint),
                 onChanged: (_) => setState(() {}),
                 onSubmitted: (_) => result.isEmpty ? null : Navigator.pop(context, result),
-              ),
+              )),
             _Kind.sheet => _list(widget.sheets, sheetId, 'linkSheet', (id) => sheetId = id, context.l10n.linkNoSheets),
             _Kind.nb => _list(widget.notebooks, nbId, 'linkNb', (id) => nbId = id, context.l10n.linkNoNotebooks),
-          },
+          }),
         ]),
       ),
       actions: [

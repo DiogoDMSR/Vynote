@@ -14,6 +14,7 @@ void main() {
   late Directory root;
   setUp(() async => root = await Directory.systemTemp.createTemp('apuntes_live'));
   tearDown(() async {
+    await Storage.settleWrites(); // escrituras en segundo plano de saveIndex
     if (await root.exists()) await root.delete(recursive: true);
   });
 

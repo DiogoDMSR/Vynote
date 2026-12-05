@@ -423,11 +423,11 @@ abstract class L {
   /// **'En la hoja'**
   String get shortcutsSheet;
 
-  /// Example name hint in the new notebook dialog
+  /// Nombre de un cuaderno creado sin escribir uno: lleva la fecha y hora de creación.
   ///
   /// In es, this message translates to:
-  /// **'Ej: Análisis II'**
-  String get newNotebookHint;
+  /// **'Mi cuaderno {date}'**
+  String newNotebookAutoName(String date);
 
   /// Title of the new notebook dialog
   ///
@@ -1698,7 +1698,7 @@ abstract class L {
   /// Export format name: PNG images
   ///
   /// In es, this message translates to:
-  /// **'Imágenes (PNG)'**
+  /// **'Imágenes'**
   String get menuExportFormatPng;
 
   /// Export format name: Vynote
@@ -1734,7 +1734,7 @@ abstract class L {
   /// Export option: notebook as a .vynote file
   ///
   /// In es, this message translates to:
-  /// **'Cuaderno de Vynote (.vynote)'**
+  /// **'Cuaderno de Vynote'**
   String get menuExportVynoteTitle;
 
   /// Export option description: .vynote file
@@ -1752,7 +1752,7 @@ abstract class L {
   /// Export option: image of the current sheet
   ///
   /// In es, this message translates to:
-  /// **'Imagen de esta hoja (PNG)'**
+  /// **'Imagen de esta hoja'**
   String get menuExportSheetPng;
 
   /// Sections menu: create a section, and dialog title
@@ -1892,6 +1892,12 @@ abstract class L {
   /// In es, this message translates to:
   /// **'Tamaño'**
   String get styleSize;
+
+  /// Chip que abre el desplegable con el resto de fondos o plantillas en Estilo de hoja
+  ///
+  /// In es, this message translates to:
+  /// **'Más'**
+  String get styleMore;
 
   /// Style dialog section: paper background
   ///
@@ -3507,22 +3513,22 @@ abstract class L {
   /// **'Exportar como mapa conceptual'**
   String get indexMindMap;
 
-  /// Title of the dialog that asks the mind map format
+  /// Title of the mind map preview dialog
   ///
   /// In es, this message translates to:
-  /// **'Mapa conceptual del índice'**
+  /// **'Mapa del índice'**
   String get mindMapTitle;
 
-  /// Mind map export option: picture
+  /// Mind map preview button: save the picture
   ///
   /// In es, this message translates to:
-  /// **'Imagen (PNG)'**
+  /// **'Guardar imagen'**
   String get mindMapPng;
 
-  /// Mind map export option: editable FreeMind file
+  /// Mind map preview button: save the editable FreeMind file
   ///
   /// In es, this message translates to:
-  /// **'Mapa editable (.mm)'**
+  /// **'Guardar mapa editable'**
   String get mindMapFreemind;
 
   /// Snackbar after saving the mind map
