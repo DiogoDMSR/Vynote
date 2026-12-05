@@ -15,6 +15,7 @@ export 'mind_map.dart';
 export 'outline.dart';
 export 'paper_layout.dart';
 export 'rich_text.dart';
+export 'scribble.dart';
 export 'shape_recognizer.dart';
 export 'stroke.dart';
 export 'stroke_mesh.dart';

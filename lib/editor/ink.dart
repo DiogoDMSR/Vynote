@@ -24,6 +24,7 @@ PenAction? penActionFor(PointerDownEvent e, Tool tool) {
   if (wantsEraser(e)) return PenAction.erase;
   return switch (tool) {
     Tool.text => null,
+    Tool.eraser => PenAction.erase,
     Tool.select => PenAction.select,
     Tool.title => PenAction.title,
     Tool.pen || Tool.hl || Tool.paint || Tool.shape => PenAction.draw,

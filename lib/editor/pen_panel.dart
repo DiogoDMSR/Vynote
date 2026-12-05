@@ -239,6 +239,11 @@ class _PenPanelState extends State<_PenPanel> with _PanelParts<_PenPanel> {
         ),
         Switch(key: const Key('shapeSnapSwitch'), value: ts.shapeSnap, onChanged: (v) => _set(() => ts.shapeSnap = v)),
       ]),
+      if (!isHl)
+        Row(children: [
+          Expanded(child: _label(context.l10n.penScribbleErase)),
+          Switch(key: const Key('scribbleEraseSwitch'), value: ts.scribbleErase, onChanged: (v) => _set(() => ts.scribbleErase = v)),
+        ]),
     ];
 
     // goma, abajo del color (en horizontal sin divisor: la columna derecha, con la rueda, es la más alta)

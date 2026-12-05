@@ -2,7 +2,7 @@ import '../l10n/app_localizations.dart';
 import 'elements.dart';
 import 'stroke.dart';
 
-enum Tool { pen, hl, paint, shape, text, select, title }
+enum Tool { pen, hl, paint, shape, eraser, text, select, title }
 
 /// Puntas del lápiz (id guardado en el trazo, nombre en pantalla).
 final tips = <(String, String Function(L))>[
@@ -107,6 +107,7 @@ class ToolState {
   String dock = 'top'; // top | left | right
   double zoom = 1; // 1 = la hoja entra justa a lo ancho
   bool zoomLocked = false;
+  bool scribbleErase = true; // riscar varias veces sobre algo lo borra
   bool shapeSnap = true; // figuras inteligentes: lápiz quieto al final del trazo lo vuelve figura limpia
   // herramienta de formas: el borde usa el color, grosor y opacidad del lápiz
   String shapeKind = 'line'; // ver [shapeKinds]
@@ -194,6 +195,7 @@ class ToolState {
         'zoom': zoom,
         'zoomLocked': zoomLocked,
         'shapeSnap': shapeSnap,
+        'scribbleErase': scribbleErase,
         'shapeKind': shapeKind,
         'shapeFill': shapeFill,
         'shapeFillColor': shapeFillColor,
@@ -227,6 +229,7 @@ class ToolState {
     final z = j['zoom'];
     zoom = z is num && z.isFinite ? z.toDouble().clamp(.5, 4.0) : 1.0;
     zoomLocked = j['zoomLocked'] is bool ? j['zoomLocked'] as bool : false;
+    scribbleErase = j['scribbleErase'] is bool ? j['scribbleErase'] as bool : true;
     shapeSnap = j['shapeSnap'] is bool ? j['shapeSnap'] as bool : true;
     if (shapeKinds.any((k) => k.$1 == j['shapeKind'])) shapeKind = j['shapeKind'] as String;
     shapeFill = j['shapeFill'] is bool ? j['shapeFill'] as bool : false;

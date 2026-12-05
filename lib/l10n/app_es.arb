@@ -2095,6 +2095,10 @@
   "@toolText": {
     "description": "Tooltip of a tool in the toolbar"
   },
+  "toolEraser": "Goma · tocá de nuevo para el tamaño",
+  "@toolEraser": {
+    "description": "Tooltip of a tool in the toolbar"
+  },
   "toolSelect": "Seleccionar",
   "@toolSelect": {
     "description": "Tooltip of a tool in the toolbar"
@@ -2482,6 +2486,10 @@
   "penColor": "Color",
   "@penColor": {
     "description": "Pen panel: section title of the colors"
+  },
+  "penScribbleErase": "Tachar para borrar",
+  "@penScribbleErase": {
+    "description": "Pen panel: switch"
   },
   "penEraser": "Goma (apretá el botón del lápiz)",
   "@penEraser": {

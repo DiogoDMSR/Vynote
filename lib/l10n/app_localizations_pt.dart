@@ -1515,6 +1515,9 @@ class LPt extends L {
   String get toolText => 'Texto com teclado';
 
   @override
+  String get toolEraser => 'Borracha · toque outra vez para o tamanho';
+
+  @override
   String get toolSelect => 'Selecionar';
 
   @override
@@ -1796,6 +1799,9 @@ class LPt extends L {
 
   @override
   String get penColor => 'Cor';
+
+  @override
+  String get penScribbleErase => 'Riscar para apagar';
 
   @override
   String get penEraser => 'Borracha (pressione o botão da caneta)';

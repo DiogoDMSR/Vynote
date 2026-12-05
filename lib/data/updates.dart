@@ -137,7 +137,7 @@ enum InstallResult {
 /// Operaciones de actualización. Son variables para que los tests las reemplacen
 /// (como `Pickers`): los tests no tocan la red ni el instalador.
 class Updates {
-  static const repoApi = 'https://api.github.com/repos/santiagofr1/Vynote/releases/latest';
+  static const repoApi = 'https://api.github.com/repos/_/_/releases/latest';
   static const _channel = MethodChannel('vynote/updater');
 
   /// Plataforma donde corre la app, o null si no se actualiza sola.

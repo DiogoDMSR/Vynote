@@ -53,6 +53,7 @@ class EditorToolbar extends StatelessWidget {
         _toolBtn(cs, Tool.hl, Symbols.ink_highlighter, context.l10n.toolHighlighter, ts.hl),
         _toolBtn(cs, Tool.paint, Symbols.brush, context.l10n.toolPaint, ts.paint),
         _toolBtn(cs, Tool.shape, Symbols.shapes, context.l10n.toolShapes, ts.pen),
+        _toolBtn(cs, Tool.eraser, Symbols.ink_eraser, context.l10n.toolEraser, null),
         _toolBtn(cs, Tool.text, Symbols.keyboard, context.l10n.toolText, null),
         _toolBtn(cs, Tool.select, Symbols.highlight_alt, context.l10n.toolSelect, null),
         _toolBtn(cs, Tool.title, Symbols.format_list_numbered, context.l10n.toolTitle, null),
@@ -99,7 +100,7 @@ class EditorToolbar extends StatelessWidget {
   }
 
   /// Ancho (dp) de la barra horizontal sin los colores favoritos. Medido: 676 con fondo y pegar, menos 44 de Pegar y 48 del fondo, más 46 de Formas.
-  static const _fixedWidth = 632.0;
+  static const _fixedWidth = 680.0;
 
   Widget _lockBtn(BuildContext context, ColorScheme cs) {
     final on = ts.zoomLocked;

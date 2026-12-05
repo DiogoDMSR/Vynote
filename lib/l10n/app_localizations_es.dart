@@ -1512,6 +1512,9 @@ class LEs extends L {
   String get toolText => 'Texto con teclado';
 
   @override
+  String get toolEraser => 'Goma · tocá de nuevo para el tamaño';
+
+  @override
   String get toolSelect => 'Seleccionar';
 
   @override
@@ -1793,6 +1796,9 @@ class LEs extends L {
 
   @override
   String get penColor => 'Color';
+
+  @override
+  String get penScribbleErase => 'Tachar para borrar';
 
   @override
   String get penEraser => 'Goma (apretá el botón del lápiz)';

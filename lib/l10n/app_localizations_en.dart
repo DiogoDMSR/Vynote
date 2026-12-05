@@ -1509,6 +1509,9 @@ class LEn extends L {
   String get toolText => 'Text with keyboard';
 
   @override
+  String get toolEraser => 'Eraser · tap again for size';
+
+  @override
   String get toolSelect => 'Select';
 
   @override
@@ -1788,6 +1791,9 @@ class LEn extends L {
 
   @override
   String get penColor => 'Color';
+
+  @override
+  String get penScribbleErase => 'Scribble to erase';
 
   @override
   String get penEraser => 'Eraser (press the pen button)';

@@ -2650,6 +2650,9 @@ abstract class L {
   String get toolSelect;
 
   /// Tooltip of a tool in the toolbar
+  String get toolEraser;
+
+  /// Tooltip of a tool in the toolbar
   ///
   /// In es, this message translates to:
   /// **'Título para el índice'**
@@ -3187,6 +3190,9 @@ abstract class L {
   ///
   /// In es, this message translates to:
   /// **'Goma (apretá el botón del lápiz)'**
+  String get penScribbleErase;
+
+  /// Pen panel: section title of the eraser size
   String get penEraser;
 
   /// Eraser size: small

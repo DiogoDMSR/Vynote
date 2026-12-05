@@ -1062,6 +1062,18 @@ class PageEditorState extends State<PageEditor> with SingleTickerProviderStateMi
     liveTick.value++;
     // cancelado por el sistema (ej. lo tomó como palma) apenas empezó: se descarta
     if (s == null || (e is PointerCancelEvent && s.n < 3)) return;
+    // riscar várias vezes por cima apaga (só com a caneta); Anular recupera
+    if (ts.scribbleErase && ts.tool == Tool.pen && !snapped && e is PointerUpEvent && isScribble(s.pts)) {
+      final hits = scribbleHits(doc.strokes.values, s, skip: kCoverTip);
+      if (hits.isNotEmpty) {
+        for (final t in hits) {
+          doc.strokes.remove(t.id);
+        }
+        _pushUndo(EditAction(doc, removed: hits));
+        _changed();
+        return;
+      }
+    }
     _commitStroke(s, smooth: !snapped);
   }
 
@@ -2123,7 +2135,7 @@ class PageEditorState extends State<PageEditor> with SingleTickerProviderStateMi
       }
       return;
     }
-    if (ts.tool == t && ts.drawing) {
+    if (ts.tool == t && (ts.drawing || t == Tool.eraser)) {
       _openPanel(); // tocar de nuevo la herramienta elegida abre sus opciones
       return;
     }
