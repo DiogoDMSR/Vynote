@@ -974,6 +974,9 @@ void main() {
     await settle(t);
     await t.tap(find.byKey(const Key('newNotebook')));
     await settle(t);
+    // el teclado (que abre el autofocus del nombre) achica el diálogo cuando termina de aparecer: se cierra antes de medir
+    FocusManager.instance.primaryFocus?.unfocus();
+    await settle(t, 800);
     await fixed('crear cuaderno', dlg, [
       for (final k in ['nbKindCanvas', 'nbKindSheets', 'nbKindCanvas', 'nbKindSheets'])
         (k, () => t.tap(find.byKey(Key(k)))),
